@@ -440,10 +440,10 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
-            urlPattern: /\/card-art\/.*\.webp$/i,
+            urlPattern: /\/card-art\/.*\.webp(\?.*)?$/i,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'amc-official-cards-v1',
+              cacheName: 'amc-official-cards-v2',
               expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 365 },
             },
           },

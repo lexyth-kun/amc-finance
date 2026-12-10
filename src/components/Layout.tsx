@@ -127,32 +127,58 @@ function useAppLocks() {
   }, []);
 }
 
-/** Compute exact 1080x1920 (9:16) auto-fit scale for the current viewport */
+/**
+ * Compute stage sizing targeting 1080x1920 (432x768 @ 2.5x):
+ * - On tall portrait / mobile screens (aspect taller than 9:16), fill 100% width & 100% height (zero top/bottom gaps).
+ * - On exact 1080x1920 screens, render exact 1080x1920 px.
+ * - On landscape/desktop screens, center an exact 9:16 (up to 1080x1920 px) portrait frame filling full height.
+ */
 function useStageScale() {
   const calc = () => {
-    const vw = window.innerWidth || STAGE_MAX_W;
-    const vh = window.innerHeight || STAGE_MAX_H;
-    const maxScale = STAGE_MAX_W / STAGE_DESIGN_W; // 2.5 => exact 1080x1920 px
-    return Math.min(vw / STAGE_DESIGN_W, vh / STAGE_DESIGN_H, maxScale);
+    const vw = window.visualViewport?.width || window.innerWidth || STAGE_MAX_W;
+    const vh = window.visualViewport?.height || window.innerHeight || STAGE_MAX_H;
+    const maxScale = STAGE_MAX_W / STAGE_DESIGN_W; // 2.5 => 1080px wide
+
+    const isTallPortrait = vh / vw >= STAGE_DESIGN_H / STAGE_DESIGN_W;
+    if (isTallPortrait && vw <= STAGE_MAX_W) {
+      // Mobile / tall portrait: fill full screen edge-to-edge vertically & horizontally (no top/bottom blank bars)
+      const scale = Math.min(vw / STAGE_DESIGN_W, maxScale);
+      const innerH = Math.max(STAGE_DESIGN_H, vh / scale);
+      return {
+        scale,
+        innerH,
+        outerW: vw,
+        outerH: vh,
+        isFullBleed: true,
+      };
+    }
+
+    const scale = Math.min(vw / STAGE_DESIGN_W, vh / STAGE_DESIGN_H, maxScale);
+    return {
+      scale,
+      innerH: STAGE_DESIGN_H,
+      outerW: Math.round(STAGE_DESIGN_W * scale * 100) / 100,
+      outerH: Math.round(STAGE_DESIGN_H * scale * 100) / 100,
+      isFullBleed: false,
+    };
   };
-  const [scale, setScale] = useState(calc);
+
+  const [metrics, setMetrics] = useState(calc);
 
   useEffect(() => {
-    const update = () => setScale(calc());
+    const update = () => setMetrics(calc());
     update();
     window.addEventListener('resize', update);
     window.addEventListener('orientationchange', update);
+    window.visualViewport?.addEventListener('resize', update);
     return () => {
       window.removeEventListener('resize', update);
       window.removeEventListener('orientationchange', update);
+      window.visualViewport?.removeEventListener('resize', update);
     };
   }, []);
 
-  return {
-    scale,
-    outerW: Math.round(STAGE_DESIGN_W * scale * 100) / 100,
-    outerH: Math.round(STAGE_DESIGN_H * scale * 100) / 100,
-  };
+  return metrics;
 }
 
 export function AddMenu({ align = 'right', up = false }: { align?: 'right' | 'center'; up?: boolean }) {
@@ -252,7 +278,7 @@ function AppTopBar() {
             : 'bg-slate-400';
 
   return (
-    <header className="z-20 flex shrink-0 items-center justify-between border-b-[1.5px] border-line/80 bg-surface/95 px-4 py-2.5 backdrop-blur-md">
+    <header className="z-20 flex shrink-0 items-center justify-between border-b-[1.5px] border-line/80 bg-surface/95 px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-md">
       <Link to="/overview">
         <Logo />
       </Link>
@@ -292,7 +318,13 @@ function FintechBottomNav() {
   const isScanActive = loc.pathname === '/scan';
   const isOverview = loc.pathname === '/overview';
   const isSpending = loc.pathname.startsWith('/spending') || loc.pathname === '/budget';
-  const isChat = loc.pathname === '/chat';
+  const isCards =
+    loc.pathname === '/cards' ||
+    loc.pathname === '/credit-cards' ||
+    loc.pathname === '/debit' ||
+    loc.pathname === '/other' ||
+    loc.pathname === '/rewards' ||
+    loc.pathname === '/forecast';
 
   const navItemCls = (active: boolean) =>
     clsx(
@@ -302,7 +334,7 @@ function FintechBottomNav() {
 
   return (
     <>
-      <nav aria-label="Navigasi utama" className="absolute inset-x-0 bottom-0 z-40 px-2.5 pb-2.5">
+      <nav aria-label="Navigasi utama" className="absolute inset-x-0 bottom-0 z-40 px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
         <div className="relative grid grid-cols-5 items-end rounded-[26px] border-[1.5px] border-sky-300/90 bg-surface/95 px-1.5 py-1.5 shadow-[0_4px_0_var(--comic-shadow),0_10px_28px_rgba(14,165,233,0.16)] backdrop-blur-md dark:border-cyan-500/40">
           {/* Slot 1: Beranda */}
           <Link to="/overview" className={navItemCls(isOverview)}>
@@ -342,15 +374,12 @@ function FintechBottomNav() {
             </span>
           </div>
 
-          {/* Slot 4: Chat Catat AI */}
-          <Link to="/chat" className={navItemCls(isChat)}>
-            <span className={clsx('relative grid h-7 w-7 place-items-center rounded-xl', isChat && 'manga-nav-active-icon bg-accent-soft')}>
-              <SvgChatSpark size={20} active={isChat} />
-              <span className="absolute -right-1.5 -top-1 rounded-full bg-gradient-to-r from-sky-400 to-cyan-500 px-1 text-[8px] font-black leading-tight text-white">
-                AI
-              </span>
+          {/* Slot 4: Kartu */}
+          <Link to="/cards" className={navItemCls(isCards)}>
+            <span className={clsx('grid h-7 w-7 place-items-center rounded-xl', isCards && 'manga-nav-active-icon bg-accent-soft')}>
+              <SvgWallet size={20} active={isCards} />
             </span>
-            <span>Chat</span>
+            <span>Kartu</span>
           </Link>
 
           {/* Slot 5: Menu (All 24 features drawer) */}
@@ -457,7 +486,7 @@ export default function Layout() {
   useTheme();
   useSyncEngine();
   useAppLocks();
-  const { scale, outerW, outerH } = useStageScale();
+  const { scale, innerH, outerW, outerH, isFullBleed } = useStageScale();
   const scrollRef = useRef<HTMLElement>(null);
   const loc = useLocation();
 
@@ -469,13 +498,17 @@ export default function Layout() {
   return (
     <div className="amc-viewport-shell">
       <div
-        className="amc-stage-outer"
+        className={clsx('amc-stage-outer', isFullBleed && '!shadow-none')}
         style={{ width: `${outerW}px`, height: `${outerH}px` }}
         data-target-resolution="1080x1920"
       >
         <div
           className="amc-stage-inner"
-          style={{ transform: `scale(${scale})` }}
+          style={{
+            height: `${innerH}px`,
+            transform: `scale(${scale})`,
+            ['--stage-h' as string]: `${innerH}px`,
+          }}
         >
           <AppTopBar />
           <main ref={scrollRef} className="amc-scroll px-3.5 pb-28 pt-4">

@@ -411,29 +411,29 @@ export function CardsPage({ filter = 'all' }: { filter?: WalletFilter }) {
               )}
             </div>
 
-            {/* Sticky bottom action pills like Worthful */}
-            <div className="sticky bottom-20 z-20 flex items-center gap-2.5 pt-2 md:bottom-4">
+            {/* Action pills */}
+            <div className="flex items-center gap-2 pt-1">
               {selIsCredit && (
                 <button
                   onClick={payEarly}
                   disabled={selUsed <= 0}
-                  className="btn-primary flex-1 justify-center py-3 shadow-lg disabled:opacity-40"
+                  className="btn-primary flex-1 justify-center whitespace-nowrap py-2.5 text-sm disabled:opacity-45"
                 >
                   Bayar Tagihan
                 </button>
               )}
               <button
                 onClick={() => open('card', selected.id)}
-                className="btn-ghost flex-1 justify-center py-3 shadow-lg"
+                className="btn-ghost flex-1 justify-center whitespace-nowrap py-2.5 text-sm"
               >
                 {selIsCredit ? 'Ubah Limit' : 'Ubah Saldo'}
               </button>
               <button
                 onClick={() => open('tx', null, { cardId: selected.id })}
-                className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-surface shadow-lg ring-1 ring-line hover:bg-surface-2"
+                className="icon-btn !h-11 !w-11 shrink-0"
                 title="Tambah Transaksi ke Kartu Ini"
               >
-                <Plus size={20} />
+                <Plus size={19} />
               </button>
             </div>
           </div>

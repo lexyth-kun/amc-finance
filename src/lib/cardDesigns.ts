@@ -707,6 +707,109 @@ export const WORLD_CARD_DESIGNS: WorldCardDesign[] = [
   },
 ];
 
+export interface CardNameSlot {
+  /** Left % (0..100) */
+  x: number;
+  /** Top % (0..100) */
+  y: number;
+  /** Max width % (0..100) */
+  maxW?: number;
+  /** Text color matching original card emboss/print */
+  color: string;
+  /** True for dark text on bright/metallic cards */
+  darkText?: boolean;
+  /** Uppercase like embossed cards (default true; false for Apple Card / Skorcard) */
+  uppercase?: boolean;
+  /** Vertical writing mode for BRI Touch & Skorcard */
+  vertical?: boolean;
+  /** Font scale in cqw (default 3.85) */
+  sizeCqw?: number;
+}
+
+const DEFAULT_SLOT: CardNameSlot = { x: 8, y: 84, maxW: 56, color: '#f1f5f9', uppercase: true, sizeCqw: 3.8 };
+
+const CARD_NAME_SLOTS: Record<string, CardNameSlot> = {
+  // BCA (11)
+  'bca-everyday': { x: 8, y: 84, maxW: 54, color: '#334155', darkText: true },
+  'bca-platinum': { x: 8, y: 84, maxW: 54, color: '#f1f5f9' },
+  'bca-krisflyer': { x: 8.5, y: 79.5, maxW: 52, color: '#334155', darkText: true, sizeCqw: 3.4 },
+  'bca-sq-infinite': { x: 8.5, y: 79.5, maxW: 52, color: '#e2e8f0', sizeCqw: 3.4 },
+  'bca-sq-pps': { x: 8.5, y: 80, maxW: 52, color: '#f1f5f9', sizeCqw: 3.4 },
+  'bca-amex-platinum': { x: 9.5, y: 85.5, maxW: 48, color: '#334155', darkText: true, sizeCqw: 3.5 },
+  'bca-mastercard-world': { x: 8, y: 85.5, maxW: 52, color: '#f1f5f9' },
+  'bca-mc-black': { x: 8, y: 85.5, maxW: 52, color: '#e2e8f0' },
+  'bca-jcb-black': { x: 8, y: 85.5, maxW: 52, color: '#e2e8f0' },
+  'bca-batman': { x: 8, y: 85.5, maxW: 52, color: '#1e293b', darkText: true },
+  'bca-unionpay': { x: 8, y: 85.5, maxW: 52, color: '#f1f5f9' },
+
+  // Mandiri (5)
+  'mandiri-skyz': { x: 7.5, y: 83.5, maxW: 54, color: '#ffffff' },
+  'mandiri-signature': { x: 9, y: 84.5, maxW: 52, color: '#f1f5f9' },
+  'mandiri-prioritas': { x: 8.5, y: 84, maxW: 54, color: '#f1f5f9' },
+  'mandiri-prioritas-world': { x: 8.5, y: 84, maxW: 54, color: '#f1f5f9' },
+  'mandiri-world-elite': { x: 8.5, y: 84, maxW: 54, color: '#f3e5c3' },
+
+  // BNI (4)
+  'bni-jcb-ultimate': { x: 9, y: 85.5, maxW: 50, color: '#f8fafc' },
+  'bni-garuda': { x: 9, y: 82.5, maxW: 46, color: '#f8fafc', sizeCqw: 3.4 },
+  'bni-visa-signature': { x: 9, y: 85.5, maxW: 50, color: '#f8fafc' },
+  'bni-batik-air': { x: 9, y: 85.5, maxW: 50, color: '#f8fafc' },
+
+  // BRI (4)
+  'bri-world-access': { x: 4.5, y: 63, maxW: 45, color: '#f1f5f9', sizeCqw: 3.3 },
+  'bri-wonderful': { x: 8.5, y: 85, maxW: 55, color: '#ffffff' },
+  'bri-jcb-platinum': { x: 4.5, y: 86.5, maxW: 46, color: '#334155', darkText: true, sizeCqw: 3.3 },
+  'bri-touch': { x: 70, y: 24, maxW: 52, color: '#f8fafc', vertical: true, sizeCqw: 3.2 },
+
+  // CIMB, Danamon, Permata, Mega, Jenius, Skorcard, Maybank
+  'cimb-all-world': { x: 8, y: 83.5, maxW: 50, color: '#f8fafc' },
+  'cimb-visa-infinite': { x: 8, y: 83.5, maxW: 50, color: '#f8fafc' },
+  'danamon-amex-gold': { x: 9, y: 86.5, maxW: 52, color: '#422006', darkText: true, sizeCqw: 3.4 },
+  'danamon-amex-platinum': { x: 9, y: 86.5, maxW: 52, color: '#334155', darkText: true, sizeCqw: 3.4 },
+  'danamon-jcb-precious': { x: 7.5, y: 83, maxW: 48, color: '#f8fafc', sizeCqw: 3.4 },
+  'permata-shopping': { x: 9, y: 81.5, maxW: 54, color: '#f8fafc' },
+  'mega-travel': { x: 7.5, y: 84, maxW: 46, color: '#1e293b', darkText: true, sizeCqw: 3.5 },
+  'jenius-mcard': { x: 8, y: 83, maxW: 54, color: '#e0f2fe' },
+  'skorcard': { x: 89.5, y: 54, maxW: 42, color: '#f8fafc', vertical: true, uppercase: false, sizeCqw: 3.1 },
+  'maybank-premier': { x: 8.5, y: 84.5, maxW: 50, color: '#f1f5f9' },
+  'maybank-bmw': { x: 3.5, y: 88, maxW: 36, color: '#f1f5f9', sizeCqw: 3.1 },
+
+  // UOB (7)
+  'uob-zenith': { x: 5.5, y: 84.5, maxW: 48, color: '#f1f5f9', sizeCqw: 3.4 },
+  'uob-garuda': { x: 5.5, y: 74, maxW: 46, color: '#f1f5f9', sizeCqw: 3.2 },
+  'uob-telkomsel': { x: 5.5, y: 84.5, maxW: 48, color: '#f8fafc', sizeCqw: 3.4 },
+  'uob-prvi': { x: 5.5, y: 84.5, maxW: 48, color: '#f1f5f9', sizeCqw: 3.4 },
+  'uob-preferred': { x: 5.5, y: 84.5, maxW: 52, color: '#f1f5f9', sizeCqw: 3.4 },
+  'uob-ladys': { x: 5.5, y: 84.5, maxW: 44, color: '#f8fafc', sizeCqw: 3.3 },
+  'uob-yolo': { x: 5.5, y: 83.5, maxW: 44, color: '#f8fafc', sizeCqw: 3.3 },
+
+  // American Express (8)
+  'amex-platinum': { x: 8.5, y: 85, maxW: 46, color: '#334155', darkText: true, sizeCqw: 3.6 },
+  'amex-gold': { x: 8.5, y: 85, maxW: 46, color: '#451a03', darkText: true, sizeCqw: 3.6 },
+  'amex-green': { x: 8.5, y: 85, maxW: 46, color: '#14532d', darkText: true, sizeCqw: 3.6 },
+  'amex-blue-cash': { x: 8.5, y: 85, maxW: 46, color: '#e0f2fe', sizeCqw: 3.6 },
+  'amex-blue-preferred': { x: 8.5, y: 85, maxW: 46, color: '#e0f2fe', sizeCqw: 3.6 },
+  'amex-delta-platinum': { x: 6.5, y: 84.5, maxW: 46, color: '#334155', darkText: true, sizeCqw: 3.6 },
+  'amex-hilton': { x: 10.5, y: 84, maxW: 46, color: '#334155', darkText: true, sizeCqw: 3.5 },
+  'amex-marriott': { x: 10.5, y: 84, maxW: 46, color: '#f1f5f9', sizeCqw: 3.5 },
+
+  // Chase, Citi, Apple, DBS, OCBC, HSBC, StanChart, Revolut
+  'chase-sapphire-preferred': { x: 8, y: 84, maxW: 54, color: '#e0f2fe' },
+  'chase-sapphire-reserve': { x: 8, y: 84, maxW: 54, color: '#e2e8f0' },
+  'chase-ink-premier': { x: 5.5, y: 81, maxW: 52, color: '#f1f5f9', sizeCqw: 3.5 },
+  'chase-united-quest': { x: 8, y: 84, maxW: 54, color: '#f1f5f9' },
+  'citi-premiermiles': { x: 7.5, y: 85, maxW: 52, color: '#f8fafc' },
+  'apple-card': { x: 9.5, y: 61, maxW: 52, color: '#64748b', darkText: true, uppercase: false, sizeCqw: 4.1 },
+  'dbs-altitude': { x: 8, y: 84, maxW: 48, color: '#475569', darkText: true, sizeCqw: 3.6 },
+  'dbs-vantage': { x: 8, y: 84, maxW: 54, color: '#f5e6c8' },
+  'ocbc-90n': { x: 7.5, y: 85, maxW: 48, color: '#f8fafc', sizeCqw: 3.4 },
+  'hsbc-premier': { x: 5.5, y: 86, maxW: 44, color: '#f8fafc', sizeCqw: 3.4 },
+  'hsbc-visa-signature': { x: 8, y: 85, maxW: 50, color: '#e2e8f0' },
+  'stanchart-beyond': { x: 4, y: 86.5, maxW: 42, color: '#f1f5f9', sizeCqw: 3.2 },
+  'stanchart-journey': { x: 4, y: 86.5, maxW: 42, color: '#f1f5f9', sizeCqw: 3.2 },
+  'revolut-ultra': { x: 8, y: 84, maxW: 52, color: '#e2e8f0' },
+};
+
 const LEGACY_DESIGN_ALIASES: Record<string, string> = {
   'blu-bca': 'jenius-mcard',
   'bca-paspor-gpn': 'bca-everyday',
@@ -721,3 +824,10 @@ export function findCardDesign(id?: string | null): WorldCardDesign | undefined 
   const resolved = LEGACY_DESIGN_ALIASES[id] ?? id;
   return WORLD_CARD_DESIGNS.find((d) => d.id === resolved);
 }
+
+export function getCardNameSlot(id?: string | null): CardNameSlot {
+  if (!id) return DEFAULT_SLOT;
+  const resolved = LEGACY_DESIGN_ALIASES[id] ?? id;
+  return CARD_NAME_SLOTS[resolved] ?? DEFAULT_SLOT;
+}
+

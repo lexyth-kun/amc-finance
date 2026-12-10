@@ -1,7 +1,8 @@
 import clsx from 'clsx';
 import type { Card } from '../lib/types';
 import { formatMoney } from '../lib/format';
-import { findCardDesign, type CardNetwork } from '../lib/cardDesigns';
+import { findCardDesign, getCardNameSlot, type CardNetwork } from '../lib/cardDesigns';
+import { useAuthSync } from '../lib/sync';
 
 export const CARD_COLORS: Record<string, { label: string; bg: string; light?: boolean }> = {
   sky: { label: 'Sky Blue', bg: 'linear-gradient(135deg,#38bdf8 0%,#0ea5e9 55%,#0284c7 100%)' },
@@ -82,18 +83,27 @@ export function CardVisual({
   onClick?: () => void;
   active?: boolean;
 }) {
+  const accountName = useAuthSync((s) => s.user?.name?.trim() || '');
   const preset = findCardDesign(card.designId);
   const officialImg = card.photo || preset?.image;
   const c = CARD_COLORS[card.color] ?? CARD_COLORS.sky;
   const light = officialImg ? !!preset?.lightText : !!c.light;
   const network = card.network ?? preset?.network;
 
+  // Dynamic cardholder name printed on card = each logged-in user's own account name
+  const holderRaw = accountName || 'AMC MEMBER';
+
   // Authentic official bank card image or user-uploaded physical card photo
   if (officialImg) {
+    const slot = getCardNameSlot(card.designId);
+    const holderDisplay = slot.uppercase === false ? holderRaw : holderRaw.toUpperCase();
+    const showPrintedName = !card.photo; // Only imprint on official cleaned card templates (not user's raw custom photo)
+
     return (
       <button
         type="button"
         onClick={onClick}
+        style={{ containerType: 'inline-size' }}
         className={clsx(
           'group relative flex aspect-[1.586] w-full flex-col justify-between overflow-hidden rounded-[16px] text-left shadow-[0_8px_24px_rgba(14,165,233,.16)] ring-1 ring-black/8 transition dark:ring-white/10',
           active && 'ring-4 !ring-accent',
@@ -102,32 +112,53 @@ export function CardVisual({
         )}
       >
         <img
-          src={officialImg}
+          src={officialImg.startsWith('/card-art/') ? `${officialImg}?v=2` : officialImg}
           alt={card.name || preset?.name || card.bank || 'Kartu'}
           loading="lazy"
           className="pointer-events-none absolute inset-0 h-full w-full object-cover"
         />
 
-        {/* Non-intrusive live balance pill & custom user last4 pill (hidden in small gallery picker so 100% of original card face is clear) */}
-        {!small && (
-          <>
-            <div className="relative z-10 flex items-start justify-end">
-              {amount !== undefined && (
-                <span className="num rounded-full bg-slate-950/65 px-2.5 py-1 text-xs font-bold text-white shadow-sm backdrop-blur-md">
-                  {formatMoney(amount, { symbol: false })}
-                </span>
-              )}
-            </div>
-            <div className="relative z-10 flex items-end justify-between gap-2">
-              {card.last4 ? (
-                <span className="rounded-full bg-slate-950/60 px-2 py-0.5 text-[11px] font-semibold tracking-[0.14em] text-white backdrop-blur-md">
-                  •••• {card.last4}
-                </span>
-              ) : (
-                <span />
-              )}
-            </div>
-          </>
+        {/* Authentic embossed/printed Account Name rendered dynamically at the exact cardholder position */}
+        {showPrintedName && (
+          <span
+            aria-label={`Pemegang kartu ${holderDisplay}`}
+            style={{
+              left: `${slot.x}%`,
+              top: `${slot.y}%`,
+              maxWidth: slot.vertical ? undefined : `${slot.maxW ?? 52}%`,
+              maxHeight: slot.vertical ? `${slot.maxW ?? 48}%` : undefined,
+              color: slot.color,
+              fontSize: `${slot.sizeCqw ?? 3.7}cqw`,
+              letterSpacing: slot.uppercase === false ? '0.02em' : '0.11em',
+              writingMode: slot.vertical ? 'vertical-rl' : undefined,
+              transform: slot.vertical ? 'rotate(180deg)' : undefined,
+              textShadow: slot.darkText
+                ? '0 1px 0 rgba(255,255,255,0.55)'
+                : '0 1px 2px rgba(0,0,0,0.62), 0 -0.5px 0 rgba(255,255,255,0.18)',
+            }}
+            className={clsx(
+              'pointer-events-none absolute z-10 truncate leading-none',
+              slot.uppercase === false ? 'font-medium' : 'font-semibold',
+            )}
+          >
+            {holderDisplay}
+          </span>
+        )}
+
+        {/* Non-intrusive live balance & custom user last4 pill at top-right (never overlaps printed cardholder name) */}
+        {!small && (amount !== undefined || card.last4) && (
+          <div className="relative z-10 flex items-start justify-end gap-1.5">
+            {card.last4 && (
+              <span className="rounded-full bg-slate-950/55 px-2 py-0.5 text-[10px] font-semibold tracking-[0.14em] text-white backdrop-blur-md">
+                •••• {card.last4}
+              </span>
+            )}
+            {amount !== undefined && (
+              <span className="num rounded-full bg-slate-950/65 px-2.5 py-0.5 text-xs font-bold text-white shadow-sm backdrop-blur-md">
+                {formatMoney(amount, { symbol: false })}
+              </span>
+            )}
+          </div>
         )}
       </button>
     );
@@ -165,10 +196,17 @@ export function CardVisual({
         )}
       </div>
 
-      <div className="relative z-10 flex items-center justify-between gap-2">
-        <span className={clsx('font-semibold tracking-[0.18em] opacity-90', small ? 'text-[11px]' : 'text-sm')}>
-          {card.last4 ? `•••• ${card.last4}` : ''}
-        </span>
+      <div className="relative z-10 flex items-end justify-between gap-2">
+        <div className="min-w-0">
+          <div className={clsx('truncate font-semibold uppercase tracking-[0.12em] opacity-90', small ? 'text-[9px]' : 'text-[11px]')}>
+            {holderRaw}
+          </div>
+          {card.last4 && (
+            <div className={clsx('font-semibold tracking-[0.18em] opacity-85', small ? 'text-[10px]' : 'text-xs')}>
+              •••• {card.last4}
+            </div>
+          )}
+        </div>
         <NetworkBadge network={network} light={light} />
       </div>
     </button>
