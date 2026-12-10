@@ -3,7 +3,12 @@
 Aplikasi pencatat keuangan, kartu kredit/debit dunia, tagihan, cicilan, anggaran harian, portofolio investasi, dan kekayaan bersih (*Net Worth*) berbasis **Progressive Web App (PWA)** dengan **Database Per Akun & Sinkronisasi Otomatis**.
 
 - **Palet Warna**: Putih bersih, Biru Muda (`#dff4ff`), Cyan (`#06b6d4` / `#22d3ee`), & Sky Blue (`#0ea5e9` / `#38bdf8`), dipadukan warna semantik asli **Hijau** (Surplus/Pemasukan), **Merah** (Tagihan/Pengeluaran/Utang), dan **Kuning** (Piutang/Peringatan).
-- **64 Desain Kartu Asli Bank Dunia (`public/cards/*.webp`)**: Menampilkan artwork kartu depan resmi original dari BCA (11 kartu), Mandiri (5 kartu), BNI (4 kartu), BRI (4 kartu), CIMB Niaga, Danamon Amex, UOB, Permata, Bank Mega, Jenius, Maybank, American Express (8 kartu), Chase, Citi, Apple Card, DBS, OCBC, HSBC, Standard Chartered, dan Revolut.
+- **Navbar Finansial & Ikon SVG + Animasi Manga/Comic Style**:
+  - Bottom Navigation Bar bergaya aplikasi finansial (mobile 5-slot & desktop floating dock) dengan **tombol tengah Scan Struk** menonjol (`SvgScanReceipt`), pintasan **Chat Catat AI**, dan seluruh ikon menggunakan SVG kustom.
+  - Efek animasi **Manga / Comic Style** di setiap tombol (tactile comic hard-shadow, hover sheen, squash-and-snap press, click impact burst SVG), **Toggle** (squash-stretch thumb + comic pop rays SVG + halftone track), panel modal, stempel konfirmasi, dan notifikasi toast.
+- **Foto / Scan Struk Otomatis (`/scan`)**: Kamera live, unggah galeri, atau coba struk contoh dengan OCR asli di browser (`tesseract.js`), pre-processing kontras struk thermal, auto-deteksi merchant, rincian item, pajak/diskon, kategori & kartu, serta opsi simpan gabung atau pisah per item.
+- **Chat Catat Transaksi (`/chat`)**: Ketik santai Bahasa Indonesia/Inggris (mendukung singkatan `28rb`, `1.5jt`, `gocap`, `ceban`, multi-transaksi dalam 1 pesan, dikte suara, tanya ringkasan bulan ini, hingga kirim foto struk di chat) + toggle Auto-Simpan & Batalkan.
+- **64 Desain Kartu Asli Bank Dunia (`public/card-art/*.webp`)**: Menampilkan artwork kartu depan resmi original dari BCA (11 kartu), Mandiri (5 kartu), BNI (4 kartu), BRI (4 kartu), CIMB Niaga, Danamon Amex, UOB, Permata, Bank Mega, Jenius, Maybank, American Express (8 kartu), Chase, Citi, Apple Card, DBS, OCBC, HSBC, Standard Chartered, dan Revolut.
 - **Database Per Akun & Sinkronisasi (`functions/api/[[route]].ts` & `src/lib/sync.ts`)**:
   - Registrasi & Login akun dengan password hashing `PBKDF2-SHA256`.
   - Penyimpanan database terisolasi per akun (`vaults`), sinkronisasi otomatis latar belakang + tombol **Sinkronkan Sekarang**, manajemen sesi perangkat aktif (`/settings/sessions`), dan berbagi database rumah tangga dengan **Kode Pasangan** (`/settings/partner`).

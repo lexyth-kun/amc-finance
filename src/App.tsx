@@ -2,6 +2,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useStore } from './lib/store';
 import Layout from './components/Layout';
 import Overview from './pages/Overview';
+import SmartCapturePage from './pages/SmartCapture';
+import ChatCapturePage from './pages/ChatCapture';
 import { CardsPage, ForecastPage, RewardsPage } from './pages/Wallet';
 import { BudgetPage, RecurringPage, ReimbursementsPage, SpendingPage, StatisticsPage } from './pages/Spending';
 import { BillsPage, InstallmentsPage, MortgagePage, PayoffPage, PersonLoansPage } from './pages/Bills';
@@ -21,6 +23,10 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<RootRedirect />} />
           <Route path="/overview" element={<Overview />} />
+
+          {/* Smart Capture: Scan Struk & Chat Catat */}
+          <Route path="/scan" element={<SmartCapturePage />} />
+          <Route path="/chat" element={<ChatCapturePage />} />
 
           {/* Dompet / Wallet */}
           <Route path="/cards" element={<CardsPage filter="all" />} />

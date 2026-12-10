@@ -6,7 +6,7 @@
   --canvas: #f3faff;
   --surface: #ffffff;
   --surface-2: #e7f6ff;
-  --border: #cdeaff;
+  --border: #bae6fd;
   --fg: #0e2841;
   --muted: #5a7b98;
 
@@ -18,6 +18,12 @@
   --primary: #0ea5e9;       /* Tombol utama Sky Blue */
   --primary-fg: #ffffff;
   --nav-active: rgba(14, 165, 233, 0.14);
+
+  /* Manga / Comic crisp hard shadows (Light Sky/Cyan palette) */
+  --comic-ink: #0284c7;
+  --comic-shadow: rgba(14, 165, 233, 0.34);
+  --comic-shadow-soft: rgba(56, 189, 248, 0.24);
+  --comic-border: #7dd3fc;
 
   /* Warna semantik asli: Hijau (Surplus), Merah (Tagihan/Utang), Kuning (Piutang/Warning) */
   --success: #16a34a;
@@ -52,6 +58,11 @@
   --primary: #22d3ee;
   --primary-fg: #031824;
   --nav-active: rgba(56, 189, 248, 0.18);
+
+  --comic-ink: #38bdf8;
+  --comic-shadow: rgba(34, 211, 238, 0.34);
+  --comic-shadow-soft: rgba(56, 189, 248, 0.22);
+  --comic-border: #22d3ee;
 
   /* Warna semantik asli di Mode Gelap */
   --success: #22c55e;
@@ -103,55 +114,408 @@ body {
 
 .num { font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 
-.card { background: var(--surface); border-radius: 1.5rem; }
+/* ---------------- Manga / Comic Style Core Surfaces & Buttons ---------------- */
+
+.card {
+  background: var(--surface);
+  border-radius: 1.5rem;
+  border: 1.5px solid var(--border);
+  box-shadow: 0 3px 0 var(--comic-shadow-soft);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s ease;
+}
+
+.card-interactive:hover {
+  transform: translate(-1px, -2px);
+  border-color: var(--comic-border);
+  box-shadow: 2px 5px 0 var(--comic-shadow);
+}
+
 .pill { border-radius: 9999px; }
 
+/* Universal tactile comic spring on every button */
+button {
+  cursor: pointer;
+  transition:
+    transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    opacity 0.18s ease;
+}
+button:not(:disabled):active {
+  transform: translateY(1.5px) scale(0.985, 0.97);
+}
+button:disabled {
+  cursor: not-allowed;
+}
+
 .btn-primary {
+  position: relative;
+  overflow: hidden;
   background: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 52%, #06b6d4 100%);
   color: #ffffff;
-  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.28);
+  border: 1.5px solid #0284c7;
+  box-shadow: 0 3.5px 0 #0284c7, 0 7px 16px rgba(14, 165, 233, 0.22);
+  border-radius: 9999px;
+  font-weight: 700;
+  padding: 0.6rem 1.2rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.btn-primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(112deg, transparent 22%, rgba(255, 255, 255, 0.42) 48%, transparent 72%);
+  transform: translateX(-130%) skewX(-18deg);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.btn-primary:hover::after {
+  transform: translateX(130%) skewX(-18deg);
+}
+.btn-primary:hover {
+  transform: translate(-1px, -2px);
+  box-shadow: 1.5px 5.5px 0 #0284c7, 0 10px 22px rgba(14, 165, 233, 0.3);
+}
+.btn-primary:active {
+  transform: translate(0.5px, 2px) scale(0.985, 0.965) !important;
+  box-shadow: 0 0.5px 0 #0284c7 !important;
+}
+
+.dark .btn-primary {
+  background: linear-gradient(135deg, #67e8f9 0%, #38bdf8 52%, #0ea5e9 100%);
+  color: #031824;
+  border-color: #67e8f9;
+  box-shadow: 0 3.5px 0 #0891b2, 0 7px 16px rgba(34, 211, 238, 0.25);
+}
+.dark .btn-primary:hover {
+  box-shadow: 1.5px 5.5px 0 #0891b2, 0 10px 22px rgba(34, 211, 238, 0.35);
+}
+
+.btn-ghost {
+  background: var(--surface);
+  color: var(--fg);
+  border: 1.5px solid var(--border);
+  box-shadow: 0 2.5px 0 var(--comic-shadow-soft);
   border-radius: 9999px;
   font-weight: 600;
   padding: 0.6rem 1.15rem;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  transition: opacity .15s, transform .15s;
 }
-.dark .btn-primary {
-  background: linear-gradient(135deg, #67e8f9 0%, #38bdf8 52%, #0ea5e9 100%);
-  color: #031824;
-  box-shadow: 0 4px 16px rgba(34, 211, 238, 0.25);
+.btn-ghost:hover {
+  background: var(--surface-2);
+  border-color: var(--accent);
+  transform: translate(-0.5px, -1.5px);
+  box-shadow: 1px 4px 0 var(--comic-shadow);
 }
-.btn-primary:hover { opacity: .94; }
+.btn-ghost:active {
+  transform: translate(0.5px, 2px) scale(0.96, 0.94) !important;
+  box-shadow: 0 0 0 var(--comic-shadow) !important;
+}
 
-.btn-ghost {
-  background: var(--surface); color: var(--fg); border: 1px solid var(--border);
-  border-radius: 9999px; font-weight: 600; padding: 0.6rem 1.15rem;
-  display: inline-flex; align-items: center; gap: 0.4rem;
-}
 .icon-btn {
-  width: 2.5rem; height: 2.5rem; border-radius: 9999px; display: grid; place-items: center;
-  background: var(--surface); box-shadow: 0 1px 3px rgba(14, 165, 233, .10);
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  box-shadow: 0 2.5px 0 var(--comic-shadow-soft);
 }
-.icon-btn:hover { background: var(--surface-2); }
+.icon-btn:hover {
+  background: var(--surface-2);
+  border-color: var(--accent);
+  transform: translateY(-2px) rotate(-4deg);
+  box-shadow: 1px 4px 0 var(--comic-shadow);
+}
+.icon-btn:active {
+  transform: translateY(1.5px) scale(0.9) !important;
+  box-shadow: 0 0 0 var(--comic-shadow) !important;
+}
 
 .field {
-  width: 100%; background: var(--surface-2); border-radius: 9999px; padding: 0.7rem 1rem;
-  outline: none; color: var(--fg); border: 1px solid transparent;
+  width: 100%;
+  background: var(--surface-2);
+  border-radius: 9999px;
+  padding: 0.7rem 1rem;
+  outline: none;
+  color: var(--fg);
+  border: 1.5px solid transparent;
+  transition: border-color 0.18s ease, box-shadow 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.18s ease;
 }
-.field:focus { border-color: var(--accent); }
+.field:focus {
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 3px 0 var(--comic-shadow);
+}
 select.field { appearance: none; }
 
 .chip-dashed {
-  border: 1.5px dashed var(--border); border-radius: 9999px; padding: .4rem .9rem;
-  color: var(--muted); font-size: .9rem; display: inline-flex; align-items: center; gap: .3rem;
+  border: 1.5px dashed var(--accent);
+  border-radius: 9999px;
+  padding: 0.4rem 0.9rem;
+  color: var(--accent-strong);
+  background: var(--surface);
+  font-size: 0.9rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  box-shadow: 0 2px 0 var(--comic-shadow-soft);
+}
+.chip-dashed:hover {
+  background: var(--accent-soft);
+  transform: translateY(-1.5px);
+  box-shadow: 1px 3.5px 0 var(--comic-shadow);
 }
 
-.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { transition: none !important; animation: none !important; }
+/* ---------------- Manga Halftone & Comic Utility Classes ---------------- */
 
-@keyframes sheet-in { from { opacity: 0; transform: translateY(16px) scale(.98); } to { opacity: 1; transform: none; } }
-.sheet-in { animation: sheet-in .22s ease-out; }
+.bg-halftone-sky {
+  background-image: radial-gradient(rgba(14, 165, 233, 0.13) 1.25px, transparent 1.25px);
+  background-size: 10px 10px;
+}
+.dark .bg-halftone-sky {
+  background-image: radial-gradient(rgba(34, 211, 238, 0.14) 1.25px, transparent 1.25px);
+}
+
+.bg-halftone-dense {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.28) 1.1px, transparent 1.1px);
+  background-size: 6px 6px;
+}
+
+.manga-panel {
+  border: 1.5px solid var(--comic-border);
+  box-shadow: 0 4px 0 var(--comic-shadow);
+}
+
+.manga-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 9999px;
+  border: 1.5px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  box-shadow: 0 2px 0 var(--comic-shadow);
+}
+
+/* ---------------- Manga Toggle Switch Physics ---------------- */
+
+.manga-toggle {
+  position: relative;
+  border: 1.5px solid var(--border);
+  box-shadow: inset 0 2px 4px rgba(14, 165, 233, 0.12), 0 2px 0 var(--comic-shadow-soft);
+  transition: background-color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.manga-toggle[data-checked='true'] {
+  border-color: #0284c7;
+  box-shadow: 0 2.5px 0 rgba(2, 132, 199, 0.45);
+}
+.manga-toggle:hover {
+  transform: translateY(-1px);
+}
+.manga-toggle:active {
+  transform: scale(0.94, 0.9) !important;
+}
+
+.manga-toggle-thumb {
+  transition: left 0.28s cubic-bezier(0.34, 1.65, 0.64, 1), transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+  box-shadow: 0 1.5px 0 rgba(2, 132, 199, 0.35), 0 2px 5px rgba(14, 165, 233, 0.2);
+}
+
+@keyframes manga-thumb-pop-on {
+  0% { transform: scale(1, 1); }
+  35% { transform: scale(1.32, 0.78); }
+  70% { transform: scale(0.9, 1.12); }
+  100% { transform: scale(1, 1); }
+}
+@keyframes manga-thumb-pop-off {
+  0% { transform: scale(1, 1); }
+  35% { transform: scale(1.28, 0.8); }
+  70% { transform: scale(0.92, 1.1); }
+  100% { transform: scale(1, 1); }
+}
+.manga-thumb-on { animation: manga-thumb-pop-on 0.34s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.manga-thumb-off { animation: manga-thumb-pop-off 0.34s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+@keyframes manga-ray-burst {
+  0% { opacity: 0; transform: scale(0.45) rotate(-12deg); }
+  35% { opacity: 1; transform: scale(1.12) rotate(4deg); }
+  100% { opacity: 0; transform: scale(1.38) rotate(12deg); }
+}
+.manga-ray-burst {
+  animation: manga-ray-burst 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ---------------- Center Scan FAB & Financial Navbar ---------------- */
+
+.scan-fab {
+  position: relative;
+  background: linear-gradient(145deg, #38bdf8 0%, #0ea5e9 50%, #06b6d4 100%);
+  color: #ffffff;
+  border: 2.5px solid #ffffff;
+  box-shadow:
+    0 0 0 2px #0ea5e9,
+    0 5px 0 #0284c7,
+    0 12px 26px rgba(14, 165, 233, 0.42);
+  transition: transform 0.22s cubic-bezier(0.34, 1.65, 0.64, 1), box-shadow 0.22s cubic-bezier(0.34, 1.65, 0.64, 1);
+}
+.dark .scan-fab {
+  border-color: #0b1724;
+  box-shadow:
+    0 0 0 2px #22d3ee,
+    0 5px 0 #0891b2,
+    0 12px 28px rgba(34, 211, 238, 0.38);
+}
+.scan-fab:hover {
+  transform: translateY(-4px) scale(1.06) rotate(-2deg);
+  box-shadow:
+    0 0 0 2.5px #38bdf8,
+    0 8px 0 #0284c7,
+    0 16px 32px rgba(14, 165, 233, 0.5);
+}
+.scan-fab:active {
+  transform: translateY(2px) scale(0.92, 0.88) !important;
+  box-shadow:
+    0 0 0 2px #0ea5e9,
+    0 1px 0 #0284c7 !important;
+}
+
+@keyframes scan-aura-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.scan-aura-ring {
+  animation: scan-aura-spin 11s linear infinite;
+}
+
+@keyframes manga-nav-pop {
+  0% { transform: scale(0.75) translateY(3px); }
+  55% { transform: scale(1.18) translateY(-3px); }
+  100% { transform: scale(1) translateY(0); }
+}
+.manga-nav-active-icon {
+  animation: manga-nav-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ---------------- Receipt Laser Scan, Speedlines, Stamps & Bubbles ---------------- */
+
+@keyframes scan-laser-sweep {
+  0% { top: 6%; opacity: 0.95; }
+  50% { top: 88%; opacity: 1; }
+  100% { top: 6%; opacity: 0.95; }
+}
+.manga-scan-laser {
+  animation: scan-laser-sweep 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+@keyframes manga-speedlines-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(1); }
+  50% { opacity: 0.65; transform: scale(1.03); }
+}
+.manga-speedlines {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(14, 165, 233, 0.14) 0deg 4deg,
+    transparent 4deg 14deg
+  );
+  animation: manga-speedlines-pulse 0.9s ease-in-out infinite;
+}
+
+@keyframes manga-stamp-slam {
+  0% { opacity: 0; transform: scale(2.1) rotate(-16deg); }
+  65% { opacity: 1; transform: scale(0.92) rotate(-5deg); }
+  85% { transform: scale(1.04) rotate(-6deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-5deg); }
+}
+.manga-stamp {
+  animation: manga-stamp-slam 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes manga-bubble-in {
+  0% { opacity: 0; transform: translateY(12px) scale(0.88); }
+  65% { opacity: 1; transform: translateY(-2px) scale(1.025); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.manga-bubble {
+  animation: manga-bubble-in 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes manga-panel-in {
+  0% { opacity: 0; transform: translateY(18px) scale(0.91); }
+  65% { opacity: 1; transform: translateY(-3px) scale(1.02); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.sheet-in,
+.manga-panel-in {
+  animation: manga-panel-in 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes manga-spark-pop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.25); }
+  28% { opacity: 1; transform: translate(-50%, -50%) scale(1.02); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.55); }
+}
+.manga-spark-pop {
+  animation: manga-spark-pop 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes manga-dot-bounce {
+  0%, 80%, 100% { transform: translateY(0) scale(0.9); }
+  40% { transform: translateY(-6px) scale(1.15); }
+}
+.manga-dot-1 { animation: manga-dot-bounce 0.9s infinite 0s; }
+.manga-dot-2 { animation: manga-dot-bounce 0.9s infinite 0.14s; }
+.manga-dot-3 { animation: manga-dot-bounce 0.9s infinite 0.28s; }
+
+@keyframes manga-stripes {
+  from { background-position: 0 0; }
+  to { background-position: 28px 0; }
+}
+.manga-progress-fill {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.24) 0,
+    rgba(255, 255, 255, 0.24) 7px,
+    transparent 7px,
+    transparent 14px
+  );
+  background-size: 28px 28px;
+  animation: manga-stripes 1.2s linear infinite;
+}
+
+/* Comic receipt zigzag edge */
+.receipt-paper {
+  position: relative;
+  background: var(--surface);
+  border: 1.5px solid var(--comic-border);
+  box-shadow: 0 4px 0 var(--comic-shadow);
+}
+
+/* Respect accessibility & user Reduce Motion setting */
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }

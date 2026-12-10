@@ -409,6 +409,9 @@ function amcLocalAccountDbPlugin(): Plugin {
 }
 
 export default defineConfig({
+  optimizeDeps: {
+    include: ['tesseract.js'],
+  },
   plugins: [
     amcLocalAccountDbPlugin(),
     react(),

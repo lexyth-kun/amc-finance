@@ -1,13 +1,32 @@
+import type { ComponentType } from 'react';
 import {
-  LayoutGrid, CreditCard, Wallet, Layers, Trophy, LineChart, ArrowUpDown, RotateCcw, History, Gauge, BarChart3,
-  Receipt, Home, Repeat, Users, ArrowDownLeft, Target, Landmark, PieChart, TrendingUp, Flag, type LucideIcon,
+  CreditCard, Wallet, Layers, Trophy, LineChart, RotateCcw, History, Gauge, BarChart3,
+  Home, Repeat, Users, ArrowDownLeft, Target, Landmark, PieChart, TrendingUp, Flag,
 } from 'lucide-react';
+import {
+  SvgBills, SvgChatSpark, SvgHome, SvgReceiptList, SvgScanReceipt,
+} from '../components/icons';
 
-export interface NavItem { label: string; to: string; icon: LucideIcon; premium?: boolean }
+export type NavIcon = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
+
+export interface NavItem {
+  label: string;
+  to: string;
+  icon: NavIcon;
+  premium?: boolean;
+  badge?: string;
+}
 export interface NavGroup { title: string | null; items: NavItem[] }
 
 export const NAV: NavGroup[] = [
-  { title: null, items: [{ label: 'Ringkasan', to: '/overview', icon: LayoutGrid }] },
+  {
+    title: null,
+    items: [
+      { label: 'Ringkasan', to: '/overview', icon: SvgHome },
+      { label: 'Scan Struk', to: '/scan', icon: SvgScanReceipt, badge: 'OCR' },
+      { label: 'Chat Catat', to: '/chat', icon: SvgChatSpark, badge: 'AI' },
+    ],
+  },
   {
     title: 'Dompet',
     items: [
@@ -22,7 +41,7 @@ export const NAV: NavGroup[] = [
   {
     title: 'Pengeluaran',
     items: [
-      { label: 'Pengeluaran', to: '/spending', icon: ArrowUpDown },
+      { label: 'Pengeluaran', to: '/spending', icon: SvgReceiptList },
       { label: 'Reimburse', to: '/spending/reimbursements', icon: RotateCcw },
       { label: 'Berulang', to: '/spending/recurring', icon: History },
       { label: 'Anggaran', to: '/budget', icon: Gauge },
@@ -32,7 +51,7 @@ export const NAV: NavGroup[] = [
   {
     title: 'Tagihan',
     items: [
-      { label: 'Tagihan', to: '/bills', icon: Receipt },
+      { label: 'Tagihan', to: '/bills', icon: SvgBills },
       { label: 'KPR', to: '/mortgage', icon: Home },
       { label: 'Cicilan', to: '/installments', icon: Repeat },
       { label: 'Piutang', to: '/bills/receivables', icon: Users },

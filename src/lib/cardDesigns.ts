@@ -11,7 +11,7 @@ export interface WorldCardDesign {
   network: CardNetwork;
   defaultType: CardType;
   currency: string;
-  /** Path to authentic official card front image in public/cards/ */
+  /** Path to authentic official card front image in public/card-art/ */
   image: string;
   lightText?: boolean;
 }

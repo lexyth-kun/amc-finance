@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   BarChart3, CalendarDays, Check, Download, Gauge, GitFork, History, MessageSquarePlus, PieChart, PiggyBank, Plus, RotateCcw, Search, Trash2,
 } from 'lucide-react';
@@ -9,6 +10,7 @@ import { useUI } from '../lib/ui';
 import type { TxType } from '../lib/types';
 import { Bars, Donut, MonthHeatmap, YearHeatmap } from '../components/charts';
 import { AddButton, EmptyState, MonthSwitcher, PageHeader, PillBtn, PillGroup, Progress, Segmented } from '../components/ui';
+import { SvgChatSpark, SvgScanReceipt } from '../components/icons';
 
 type ChartKind = 'donut' | 'heatmap' | 'bar' | 'flow';
 
@@ -173,6 +175,12 @@ export function SpendingPage() {
             <GitFork size={15} />
           </PillBtn>
         </PillGroup>
+        <Link to="/scan" className="icon-btn text-accent-strong" title="Foto / Scan Struk">
+          <SvgScanReceipt size={18} />
+        </Link>
+        <Link to="/chat" className="icon-btn text-accent-strong" title="Catat via Chat">
+          <SvgChatSpark size={18} />
+        </Link>
         <button className="icon-btn" title="Quick Add (Tempel SMS Bank)" onClick={() => open('quickAdd')}>
           <MessageSquarePlus size={17} />
         </button>
@@ -183,13 +191,16 @@ export function SpendingPage() {
         <EmptyState
           icon={PiggyBank}
           title="Belum ada pengeluaran atau pemasukan"
-          desc="Catat pengeluaran dan pemasukan Anda untuk melihat total bulanan, kalender harian, dan rincian per kategori."
+          desc="Catat pengeluaran dan pemasukan Anda dengan scan struk, chat santai, atau input manual."
         >
-          <button className="btn-primary" onClick={() => open('tx')}>
-            <Plus size={16} /> Tambah Transaksi
-          </button>
-          <button className="btn-ghost" onClick={() => open('quickAdd')}>
-            <MessageSquarePlus size={16} /> Tempel SMS Bank
+          <Link to="/scan" className="btn-primary">
+            <SvgScanReceipt size={17} /> Scan Struk
+          </Link>
+          <Link to="/chat" className="btn-ghost">
+            <SvgChatSpark size={17} className="text-accent" /> Catat via Chat
+          </Link>
+          <button className="btn-ghost" onClick={() => open('tx')}>
+            <Plus size={16} /> Tambah Manual
           </button>
         </EmptyState>
       ) : (

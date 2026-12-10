@@ -9,6 +9,7 @@ import { CARD_NETWORKS, CARD_REGIONS, WORLD_CARD_DESIGNS, type CardRegion, type 
 import { Label, Segmented, Sheet, ToggleRow } from './ui';
 import { CARD_COLORS, CardVisual } from './CardVisual';
 import { TILE_META } from '../pages/overviewTiles';
+import { useToast } from './MangaFX';
 
 /* ---------------- field helpers ---------------- */
 
@@ -58,6 +59,7 @@ function LockedChip({ label, feature }: { label: string; feature: string }) {
 function TransactionForm() {
   const { editId, preset, close, showUpgrade } = useUI();
   const { transactions, cards, categories, add, update, remove } = useStore();
+  const toast = useToast((s) => s.push);
   const premium = useIsPremium();
   const ex = transactions.find((t) => t.id === editId);
   const [type, setType] = useState<TxType>(ex?.type ?? (preset.type as TxType) ?? 'expense');
@@ -85,7 +87,13 @@ function TransactionForm() {
       pending, repeat, exclude, adminFee: type === 'expense' ? adminFee : 0, reimbursed: type === 'expense' ? reimbursed : 0,
       tags: tags.split(',').map((t) => t.trim()).filter(Boolean), createdAt: ex?.createdAt ?? new Date().toISOString(),
     };
-    if (ex) update('transactions', ex.id, data); else add('transactions', data);
+    if (ex) {
+      update('transactions', ex.id, data);
+      toast('Transaksi diperbarui!', { badge: 'UPDATE!', tone: 'sky' });
+    } else {
+      add('transactions', data);
+      toast('Transaksi baru tersimpan!', { badge: 'SAVED!', tone: 'success' });
+    }
     close();
   };
 
