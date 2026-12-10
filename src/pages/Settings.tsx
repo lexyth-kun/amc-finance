@@ -1,0 +1,715 @@
+import { useRef, useState } from 'react';
+import { Link, NavLink, Navigate, useParams } from 'react-router-dom';
+import {
+  Bell, BookOpen, Bot, Calendar, Cloud, Coins, CreditCard, Database, Download, Globe, HardDrive, Info, Palette, Plus, Shield, Sun, Moon, Monitor, Tag, Trash2, Upload, User, Users, type LucideIcon,
+} from 'lucide-react';
+import clsx from 'clsx';
+import { useStore } from '../lib/store';
+import { CURRENCIES, formatMoney, todayKey, useMoney } from '../lib/format';
+import { ALL_ROUTES } from '../lib/nav';
+import { EARLY_ACCESS } from '../lib/plan';
+import { loadDemoData } from '../lib/demo';
+import { useUI } from '../lib/ui';
+import type { TextSize, ThemeMode } from '../lib/types';
+import { Logo, PageHeader, Segmented, Toggle, ToggleRow } from '../components/ui';
+
+interface SectionDef {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+const SECTIONS: SectionDef[] = [
+  { id: 'learn', label: 'Pelajari AMC', icon: BookOpen },
+  { id: 'account', label: 'Akun', icon: User },
+  { id: 'sessions', label: 'Keamanan & Sesi', icon: Shield },
+  { id: 'partner', label: 'Pasangan', icon: Users },
+  { id: 'categories', label: 'Kategori', icon: Tag },
+  { id: 'cards', label: 'Daftar Kartu', icon: CreditCard },
+  { id: 'data', label: 'Data & Backup', icon: Database },
+  { id: 'sync', label: 'Sinkronisasi', icon: HardDrive },
+  { id: 'prices', label: 'Harga Otomatis', icon: Coins },
+  { id: 'mcp', label: 'AI & MCP', icon: Bot },
+  { id: 'appearance', label: 'Tampilan', icon: Palette },
+  { id: 'currency', label: 'Mata Uang', icon: Coins },
+  { id: 'language', label: 'Bahasa', icon: Globe },
+  { id: 'notifications', label: 'Notifikasi', icon: Bell },
+  { id: 'about', label: 'Tentang AMC', icon: Info },
+];
+
+const FX_REF: Record<string, string> = {
+  IDR: 'Mata uang utama',
+  USD: '1 USD ≈ Rp15.850',
+  SGD: '1 SGD ≈ Rp11.820',
+  EUR: '1 EUR ≈ Rp16.750',
+  GBP: '1 GBP ≈ Rp20.100',
+  JPY: '1 JPY ≈ Rp104',
+  MYR: '1 MYR ≈ Rp3.560',
+};
+
+export default function SettingsPage() {
+  const { section } = useParams<{ section?: string }>();
+  const active = section ?? 'appearance';
+  const state = useStore();
+  const { settings, setSettings, cards, bills, transactions, assets, goals, mortgages, installments, loans, categories, add, remove, plan } = state;
+  const open = useUI((s) => s.open);
+  const money = useMoney();
+
+  // Categories form state
+  const [catKind, setCatKind] = useState<'expense' | 'income'>('expense');
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatIcon, setNewCatIcon] = useState('✨');
+  const [newCatColor, setNewCatColor] = useState('#0ea5e9');
+  const [copiedMcp, setCopiedMcp] = useState(false);
+  const [importMsg, setImportMsg] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  if (!SECTIONS.some((s) => s.id === active)) {
+    return <Navigate to="/settings/appearance" replace />;
+  }
+
+  const hasDemo = cards.some((c) => c.id.startsWith('demo-')) || transactions.some((t) => t.id.startsWith('demo-'));
+
+  const toggleDemo = (on: boolean) => {
+    if (on) loadDemoData();
+    else state.reset();
+  };
+
+  const exportJson = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      app: 'AMC Financial Tracker',
+      cards,
+      transactions,
+      categories,
+      bills,
+      assets,
+      goals,
+      mortgages,
+      installments,
+      loans,
+      budgets: state.budgets,
+      settings,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `amc-backup-${todayKey()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadCsvTemplate = () => {
+    const csv = 'date,type,amount,note,category\n2026-12-09,expense,125000,Makan siang,food\n2026-12-01,income,15000000,Gaji,salary\n';
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'amc-template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportCalendarIcs = () => {
+    const now = new Date();
+    const ym = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const events = [
+      ...bills.map((b) => ({ title: `Tagihan AMC: ${b.name} (${formatMoney(b.amount)})`, day: b.dueDay })),
+      ...cards.filter((c) => c.type === 'credit').map((c) => ({ title: `Jatuh Tempo Kartu: ${c.name || c.bank}`, day: c.dueDay })),
+    ];
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//AMC Financial Tracker//ID',
+      ...events.flatMap((ev, idx) => {
+        const dd = String(Math.min(28, ev.day)).padStart(2, '0');
+        return [
+          'BEGIN:VEVENT',
+          `UID:amc-${idx}-${ym}@amc.local`,
+          `DTSTART;VALUE=DATE:${ym}${dd}`,
+          `SUMMARY:${ev.title}`,
+          'RRULE:FREQ=MONTHLY',
+          'END:VEVENT',
+        ];
+      }),
+      'END:VCALENDAR',
+    ].join('\r\n');
+    const blob = new Blob([lines], { type: 'text/calendar' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'amc-jatuh-tempo.ics';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    try {
+      if (file.name.endsWith('.json')) {
+        const parsed = JSON.parse(text);
+        state.importData(parsed);
+        setImportMsg('Backup JSON berhasil dipulihkan.');
+      } else {
+        const lines = text.trim().split(/\r?\n/).slice(1);
+        let count = 0;
+        for (const line of lines) {
+          const [dt, tp, amt, nt, cat] = line.split(',');
+          const num = Number(amt);
+          if (!dt || !num) continue;
+          add('transactions', {
+            type: tp === 'income' ? 'income' : 'expense',
+            amount: num,
+            note: (nt ?? '').replace(/^"|"$/g, ''),
+            cardId: null,
+            date: dt.trim(),
+            categoryId: (cat ?? 'other-exp').trim(),
+            pending: false,
+            repeat: 'never',
+            exclude: false,
+            adminFee: 0,
+            reimbursed: 0,
+            tags: ['impor-csv'],
+            createdAt: new Date().toISOString(),
+          });
+          count++;
+        }
+        setImportMsg(`${count} transaksi CSV berhasil diimpor.`);
+      }
+    } catch {
+      setImportMsg('Format file tidak dikenali. Gunakan JSON backup AMC atau template CSV.');
+    }
+  };
+
+  const rawStorage = typeof window !== 'undefined' ? localStorage.getItem('amc-data-v1') ?? '' : '';
+  const storageBytes = new Blob([rawStorage]).size;
+
+  return (
+    <div>
+      <PageHeader title="Pengaturan" />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Settings Menu Column */}
+        <div className="card h-fit p-2.5 lg:col-span-4">
+          <nav className="space-y-0.5">
+            {SECTIONS.map((s) => (
+              <NavLink
+                key={s.id}
+                to={`/settings/${s.id}`}
+                className={({ isActive }) =>
+                  clsx(
+                    'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition',
+                    isActive || (!section && s.id === 'appearance')
+                      ? 'bg-nav-active font-semibold text-accent-strong'
+                      : 'text-fg/85 hover:bg-surface-2',
+                  )
+                }
+              >
+                <s.icon size={16} />
+                <span>{s.label}</span>
+                {s.id === 'learn' && (
+                  <span className="ml-auto rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-strong">
+                    DEMO
+                  </span>
+                )}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
+
+        {/* Settings Detail Column */}
+        <div className="space-y-5 lg:col-span-8">
+          {active === 'learn' && (
+            <div className="card space-y-5 p-6">
+              <div>
+                <h2 className="text-xl font-bold">Pelajari AMC</h2>
+                <p className="mt-1 text-sm text-muted">
+                  Lihat seluruh fitur AMC dalam sekejap menggunakan data contoh realistis (Kartu BCA/Mandiri, Anggaran, Tagihan, Saham BBCA, Kripto, Emas, & KPR).
+                </p>
+              </div>
+              <div className="flex items-center justify-between rounded-2xl bg-surface-2 px-4 py-3.5">
+                <div>
+                  <div className="font-semibold">Data Contoh (Demo Data)</div>
+                  <div className="text-xs text-muted">Isi aplikasi dengan transaksi & portofolio contoh</div>
+                </div>
+                <Toggle checked={hasDemo} onChange={toggleDemo} />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm">
+                <div className="rounded-2xl bg-accent-soft/60 p-4">
+                  <div className="font-bold text-accent-strong">1. Tanpa Login Bank</div>
+                  <p className="mt-1 text-xs text-muted">Data Anda tersimpan langsung di perangkat tanpa perlu menyerahkan password bank.</p>
+                </div>
+                <div className="rounded-2xl bg-accent-soft/60 p-4">
+                  <div className="font-bold text-accent-strong">2. PWA Siap Install</div>
+                  <p className="mt-1 text-xs text-muted">Tambahkan AMC ke layar utama HP atau desktop untuk akses instan secara offline.</p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {active === 'account' && (
+            <div className="card space-y-4 p-6">
+              <h2 className="text-xl font-bold">Akun & Paket</h2>
+              <p className="text-sm text-muted">
+                AMC berjalan 100% lokal tanpa wajib membuat akun. Buat cadangan kapan saja dari menu Data & Backup.
+              </p>
+              <div className="rounded-2xl bg-accent-soft p-4">
+                <div className="text-xs font-semibold uppercase tracking-wider text-accent-strong">Status Paket Saat Ini</div>
+                <div className="mt-1 text-lg font-extrabold">
+                  {plan.tier === 'lifetime'
+                    ? 'AMC Lifetime (Aktif Selamanya)'
+                    : EARLY_ACCESS
+                      ? 'AMC Early Access (Semua Fitur Premium Gratis)'
+                      : 'Paket Free'}
+                </div>
+                <p className="mt-1 text-xs text-muted">
+                  {EARLY_ACCESS
+                    ? 'Selama masa percobaan awal AMC, seluruh fitur Premium terbuka gratis untuk semua orang. Ke depannya tersedia opsi bayar sekali seumur hidup.'
+                    : 'Upgrade ke Lifetime untuk membuka semua fitur tanpa langganan bulanan.'}
+                </p>
+                <Link to="/pricing" className="btn-primary mt-3">
+                  Lihat Detail Paket
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {active === 'sessions' && (
+            <div className="card space-y-3 p-6">
+              <h2 className="text-xl font-bold">Keamanan & Sesi</h2>
+              <p className="text-sm text-muted">
+                Data keuangan Anda disimpan secara lokal di browser perangkat ini dan tidak dikirim ke server pihak ketiga.
+              </p>
+              <div className="rounded-2xl bg-surface-2 p-4 text-sm">
+                <div className="font-semibold">Sesi Perangkat Ini · Aktif</div>
+                <div className="mt-0.5 text-xs text-muted">Penyimpanan lokal terisolasi (`amc-data-v1`)</div>
+              </div>
+            </div>
+          )}
+
+          {active === 'partner' && (
+            <div className="card space-y-4 p-6">
+              <h2 className="text-xl font-bold">Berbagi dengan Pasangan</h2>
+              <p className="text-sm text-muted">
+                Kelola kartu bersama, tagihan rumah tangga, dan kekayaan bersih berdua. Selama mode lokal, Anda dapat mengekspor snapshot bersama untuk diimpor di perangkat pasangan.
+              </p>
+              <button className="btn-primary" onClick={exportJson}>
+                <Download size={16} /> Bagikan Snapshot Data (.json)
+              </button>
+            </div>
+          )}
+
+          {active === 'categories' && (
+            <div className="card space-y-4 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xl font-bold">Kategori</h2>
+                <Segmented
+                  value={catKind}
+                  onChange={setCatKind}
+                  options={[
+                    { value: 'expense', label: 'Pengeluaran' },
+                    { value: 'income', label: 'Pemasukan' },
+                  ]}
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <input
+                  className="field !w-16 text-center"
+                  value={newCatIcon}
+                  onChange={(e) => setNewCatIcon(e.target.value)}
+                  placeholder="✨"
+                />
+                <input
+                  className="field flex-1"
+                  placeholder="Nama kategori baru..."
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                />
+                <input
+                  type="color"
+                  value={newCatColor}
+                  onChange={(e) => setNewCatColor(e.target.value)}
+                  className="h-11 w-11 cursor-pointer rounded-full border border-line bg-transparent p-1"
+                />
+                <button
+                  className="btn-primary"
+                  onClick={() => {
+                    if (!newCatName.trim()) return;
+                    add('categories', { name: newCatName.trim(), kind: catKind, icon: newCatIcon || '📦', color: newCatColor });
+                    setNewCatName('');
+                  }}
+                >
+                  <Plus size={16} /> Tambah
+                </button>
+              </div>
+
+              <div className="divide-y divide-line">
+                {categories
+                  .filter((c) => c.kind === catKind)
+                  .map((c) => (
+                    <div key={c.id} className="flex items-center justify-between py-2.5">
+                      <div className="flex items-center gap-3">
+                        <span className="h-3 w-3 rounded-full" style={{ background: c.color }} />
+                        <span className="text-lg">{c.icon}</span>
+                        <span className="font-medium">{c.name}</span>
+                      </div>
+                      <button
+                        onClick={() => remove('categories', c.id)}
+                        className="text-muted hover:text-danger"
+                        title="Hapus kategori"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+
+          {active === 'cards' && (
+            <div className="card space-y-4 p-6">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-bold">Daftar Kartu</h2>
+                <button className="btn-primary !py-2 text-sm" onClick={() => open('card')}>
+                  <Plus size={15} /> Tambah Kartu
+                </button>
+              </div>
+              {cards.length === 0 ? (
+                <p className="text-sm text-muted">Belum ada kartu yang tersimpan.</p>
+              ) : (
+                <div className="divide-y divide-line">
+                  {cards.map((c) => (
+                    <button
+                      key={c.id}
+                      onClick={() => open('card', c.id)}
+                      className="flex w-full items-center justify-between py-3 text-left hover:opacity-80"
+                    >
+                      <div>
+                        <div className="font-semibold">{c.name || c.bank}</div>
+                        <div className="text-xs text-muted">{c.bank} {c.last4 ? `· •••• ${c.last4}` : ''}</div>
+                      </div>
+                      <span className="text-xs font-semibold text-accent-strong">Ubah →</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {active === 'data' && (
+            <div className="card space-y-5 p-6">
+              <div>
+                <h2 className="text-xl font-bold">Data & Backup</h2>
+                <p className="mt-1 text-sm text-muted">
+                  Ekspor cadangan penuh JSON, impor riwayat transaksi CSV dari bank, atau tambahkan pengingat jatuh tempo ke kalender Anda.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2.5">
+                <button className="btn-primary" onClick={exportJson}>
+                  <Download size={16} /> Ekspor Data (.json)
+                </button>
+                <button className="btn-ghost" onClick={() => fileRef.current?.click()}>
+                  <Upload size={16} /> Impor JSON / CSV
+                </button>
+                <input ref={fileRef} type="file" accept=".json,.csv" className="hidden" onChange={handleImportFile} />
+                <button className="btn-ghost" onClick={downloadCsvTemplate}>
+                  Template CSV
+                </button>
+                <button className="btn-ghost" onClick={exportCalendarIcs}>
+                  <Calendar size={16} /> Ekspor Jatuh Tempo (.ics)
+                </button>
+              </div>
+
+              {importMsg && (
+                <div className="rounded-2xl bg-accent-soft px-4 py-2.5 text-sm font-medium text-accent-strong">
+                  {importMsg}
+                </div>
+              )}
+
+              <div>
+                <div className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Dalam Backup Ini</div>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5 text-center">
+                  {[
+                    { label: 'Kartu', val: cards.length },
+                    { label: 'Tagihan', val: bills.length },
+                    { label: 'Transaksi', val: transactions.length },
+                    { label: 'Aset & Target', val: assets.length + goals.length },
+                    { label: 'KPR & Cicilan', val: mortgages.length + installments.length + loans.length },
+                  ].map((it) => (
+                    <div key={it.label} className="rounded-2xl bg-surface-2 p-3">
+                      <div className="num text-xl font-extrabold">{it.val}</div>
+                      <div className="text-xs text-muted">{it.label}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="border-t border-line pt-4">
+                <button
+                  onClick={() => {
+                    if (window.confirm('Hapus seluruh data lokal AMC dan mulai dari kosong?')) state.reset();
+                  }}
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-danger hover:underline"
+                >
+                  <Trash2 size={15} /> Hapus Semua Data Lokal
+                </button>
+              </div>
+            </div>
+          )}
+
+          {active === 'sync' && (
+            <div className="card space-y-4 p-6">
+              <h2 className="text-xl font-bold">Sinkronisasi</h2>
+              <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-4">
+                <Cloud size={20} className="text-accent" />
+                <div>
+                  <div className="font-semibold">Penyimpanan Browser Lokal</div>
+                  <div className="num text-xs text-muted">
+                    {(storageBytes / 1024).toFixed(2)} KB ({storageBytes.toLocaleString('id-ID')} B) tersimpan instan secara offline
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {active === 'prices' && (
+            <div className="card space-y-3 p-6">
+              <h2 className="text-xl font-bold">Harga Otomatis</h2>
+              <p className="text-sm text-muted">
+                Aset dengan kode ticker (seperti saham IDX `BBCA.JK`, kripto `BTC`, atau emas `XAU-IDR`) tampil otomatis di halaman Portofolio lengkap dengan perhitungan Unrealized P&L.
+              </p>
+              <Link to="/portfolio" className="btn-primary">
+                Buka Portofolio
+              </Link>
+            </div>
+          )}
+
+          {active === 'mcp' && (
+            <div className="card space-y-4 p-6">
+              <h2 className="text-xl font-bold">AI & MCP</h2>
+              <p className="text-sm text-muted">
+                Hubungkan ringkasan keuangan AMC Anda ke asisten AI (Claude, ChatGPT, atau Cursor) secara aman dengan menyalin konteks JSON terstruktur tanpa data sensitif nomor rekening.
+              </p>
+              <button
+                className="btn-primary"
+                onClick={() => {
+                  const summary = {
+                    app: 'AMC',
+                    currency: settings.currency,
+                    cardsCount: cards.length,
+                    billsMonthly: bills.reduce((a, b) => a + b.amount, 0),
+                    assetsTotal: assets.reduce((a, x) => a + x.value, 0),
+                    recentTransactions: transactions.slice(-10).map((t) => ({
+                      date: t.date,
+                      type: t.type,
+                      amount: t.amount,
+                      note: t.note,
+                    })),
+                  };
+                  navigator.clipboard?.writeText(JSON.stringify(summary, null, 2));
+                  setCopiedMcp(true);
+                  setTimeout(() => setCopiedMcp(false), 2000);
+                }}
+              >
+                {copiedMcp ? 'Konteks AI Tersalin ✓' : 'Salin Konteks Keuangan untuk AI'}
+              </button>
+            </div>
+          )}
+
+          {active === 'appearance' && (
+            <div className="card space-y-6 p-6">
+              <div>
+                <h2 className="text-xl font-bold">Tampilan</h2>
+                <p className="mt-1 text-sm text-muted">
+                  Tema Terang menggunakan nuansa Putih, Sky Blue Muda, & Sky Blue Gelap. Tema Gelap mempertahankan aksen Sky Blue yang tajam dan nyaman di mata.
+                </p>
+              </div>
+
+              {/* Theme visual cards */}
+              <div>
+                <div className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Tema</div>
+                <div className="grid grid-cols-3 gap-3">
+                  {(
+                    [
+                      { id: 'system', label: 'Sistem', icon: Monitor, preview: 'bg-gradient-to-br from-[#f2f7fb] via-[#e0f2fe] to-[#0d1621]' },
+                      { id: 'light', label: 'Terang (Sky)', icon: Sun, preview: 'bg-gradient-to-br from-white via-[#e0f2fe] to-[#075985]' },
+                      { id: 'dark', label: 'Gelap (Sky)', icon: Moon, preview: 'bg-gradient-to-br from-[#04080e] via-[#0d1621] to-[#38bdf8]' },
+                    ] as { id: ThemeMode; label: string; icon: LucideIcon; preview: string }[]
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => setSettings({ theme: t.id })}
+                      className={clsx(
+                        'flex flex-col items-center gap-2 rounded-2xl border-2 p-3 transition',
+                        settings.theme === t.id ? 'border-accent bg-accent-soft/40' : 'border-line hover:bg-surface-2',
+                      )}
+                    >
+                      <div className={clsx('h-14 w-full rounded-xl shadow-inner', t.preview)} />
+                      <span className="flex items-center gap-1.5 text-xs font-semibold">
+                        <t.icon size={13} /> {t.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Start page */}
+              <div>
+                <div className="mb-1.5 text-xs font-bold uppercase tracking-wider text-muted">Halaman Awal</div>
+                <select
+                  className="field"
+                  value={settings.startPage}
+                  onChange={(e) => setSettings({ startPage: e.target.value })}
+                >
+                  {ALL_ROUTES.map((r) => (
+                    <option key={r.to} value={r.to}>
+                      {r.label} ({r.to})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Text size */}
+              <div>
+                <div className="mb-1.5 text-xs font-bold uppercase tracking-wider text-muted">Ukuran Teks</div>
+                <Segmented<TextSize>
+                  value={settings.textSize}
+                  onChange={(v) => setSettings({ textSize: v })}
+                  options={[
+                    { value: 'small', label: 'Kecil' },
+                    { value: 'default', label: 'Standar' },
+                    { value: 'large', label: 'Besar' },
+                    { value: 'larger', label: 'Lebih Besar' },
+                  ]}
+                />
+              </div>
+
+              <div className="space-y-3">
+                <ToggleRow
+                  label="Warnai Nominal"
+                  hint="Pemasukan berwarna Sky Blue, pengeluaran berwarna merah."
+                  checked={settings.colorCode}
+                  onChange={(v) => setSettings({ colorCode: v })}
+                />
+                <ToggleRow
+                  label="Kurangi Animasi"
+                  checked={settings.reduceMotion}
+                  onChange={(v) => setSettings({ reduceMotion: v })}
+                />
+              </div>
+            </div>
+          )}
+
+          {active === 'currency' && (
+            <div className="card space-y-5 p-6">
+              <h2 className="text-xl font-bold">Mata Uang</h2>
+              <div>
+                <div className="mb-1.5 text-xs font-bold uppercase tracking-wider text-muted">Mata Uang Utama</div>
+                <select
+                  className="field"
+                  value={settings.currency}
+                  onChange={(e) => setSettings({ currency: e.target.value })}
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c} — {FX_REF[c]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-3">
+                <ToggleRow
+                  label="Tampilkan Simbol Mata Uang"
+                  checked={settings.showSymbol}
+                  onChange={(v) => setSettings({ showSymbol: v })}
+                />
+                <ToggleRow
+                  label="Tampilkan Nilai Desimal"
+                  checked={settings.showDecimals}
+                  onChange={(v) => setSettings({ showDecimals: v })}
+                />
+              </div>
+
+              <div className="rounded-2xl bg-accent-soft p-4">
+                <div className="text-xs text-muted">Pratinjau Format</div>
+                <div className="num mt-1 text-2xl font-extrabold text-accent-strong">{money(12_485_000)}</div>
+              </div>
+            </div>
+          )}
+
+          {active === 'language' && (
+            <div className="card space-y-3 p-6">
+              <h2 className="text-xl font-bold">Bahasa</h2>
+              <p className="text-sm text-muted">Bahasa antarmuka utama AMC saat ini adalah Bahasa Indonesia.</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 text-sm">
+                {['Bahasa Indonesia ✓', 'English', 'Bahasa Melayu', '日本語', '한국어', '简体中文'].map((l, idx) => (
+                  <div
+                    key={l}
+                    className={clsx(
+                      'rounded-2xl px-4 py-3 font-medium',
+                      idx === 0 ? 'bg-accent-soft font-bold text-accent-strong' : 'bg-surface-2 text-muted',
+                    )}
+                  >
+                    {l}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {active === 'notifications' && (
+            <div className="card space-y-4 p-6">
+              <h2 className="text-xl font-bold">Notifikasi & Jatuh Tempo</h2>
+              {bills.length === 0 && cards.length === 0 ? (
+                <p className="text-sm text-muted">Semua aman terkendali. Belum ada pengingat jatuh tempo.</p>
+              ) : (
+                <div className="space-y-2 text-sm">
+                  {cards
+                    .filter((c) => c.type === 'credit')
+                    .map((c) => (
+                      <div key={c.id} className="flex items-center justify-between rounded-2xl bg-surface-2 px-4 py-3">
+                        <span>💳 Jatuh tempo kartu <b>{c.name || c.bank}</b></span>
+                        <span className="font-semibold text-accent-strong">Setiap tanggal {c.dueDay}</span>
+                      </div>
+                    ))}
+                  {bills.map((b) => (
+                    <div key={b.id} className="flex items-center justify-between rounded-2xl bg-surface-2 px-4 py-3">
+                      <span>🧾 Tagihan <b>{b.name}</b> ({money(b.amount)})</span>
+                      <span className="font-semibold text-accent-strong">Setiap tanggal {b.dueDay}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {active === 'about' && (
+            <div className="card space-y-4 p-6">
+              <Logo />
+              <p className="text-sm text-muted">
+                <b>AMC Financial Tracker</b> — Kartu, tagihan, anggaran, dan kekayaan bersih dalam satu aplikasi PWA cepat untuk semua orang.
+              </p>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-xs text-muted">
+                <div className="rounded-2xl bg-surface-2 p-3.5">
+                  <b className="text-fg">Privasi Penuh</b>
+                  <p className="mt-0.5">Tanpa koneksi login bank, tanpa iklan, tanpa penjualan data pribadi.</p>
+                </div>
+                <div className="rounded-2xl bg-surface-2 p-3.5">
+                  <b className="text-fg">Model Jujur</b>
+                  <p className="mt-0.5">Gratis di masa percobaan awal, dan ke depannya cukup sekali bayar seumur hidup.</p>
+                </div>
+              </div>
+              <div className="text-xs text-muted">© {new Date().getFullYear()} AMC · Dibangun sebagai Progressive Web App (PWA).</div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

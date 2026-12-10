@@ -1,0 +1,120 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --canvas: #f2f7fb;
+  --surface: #ffffff;
+  --surface-2: #eef5fa;
+  --border: #e2ecf3;
+  --fg: #0b1b2b;
+  --muted: #64788c;
+  --accent: #0ea5e9;        /* sky blue */
+  --accent-soft: #e0f2fe;   /* sky blue muda */
+  --accent-strong: #075985; /* sky blue gelap */
+  --primary: #0c4a6e;       /* tombol utama */
+  --primary-fg: #ffffff;
+  --danger: #e11d48;
+  --success: #0284c7;
+  --warn: #d97706;
+  --nav-active: rgba(14, 165, 233, 0.14);
+
+  /* pastel tiles */
+  --t-sky: #e0f2fe; --t-ice: #e6f6ff; --t-mint: #dcfce7; --t-lav: #ede9fe;
+  --t-peach: #ffedd5; --t-rose: #ffe4e6; --t-sand: #fef9c3; --t-teal: #ccfbf1;
+}
+
+.dark {
+  --canvas: #04080e;
+  --surface: #0d1621;
+  --surface-2: #142130;
+  --border: #1b2b3d;
+  --fg: #e8f3fb;
+  --muted: #86a0b6;
+  --accent: #38bdf8;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --accent-strong: #7dd3fc;
+  --primary: #38bdf8;
+  --primary-fg: #04121f;
+  --danger: #fb7185;
+  --success: #38bdf8;
+  --warn: #fbbf24;
+  --nav-active: rgba(56, 189, 248, 0.16);
+
+  --t-sky: #0c2a3f; --t-ice: #0b2233; --t-mint: #0c2a1f; --t-lav: #1d1a38;
+  --t-peach: #2d1d10; --t-rose: #2e1219; --t-sand: #29250c; --t-teal: #0a2a28;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-strong: var(--accent-strong);
+  --color-primary: var(--primary);
+  --color-primary-fg: var(--primary-fg);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --color-warn: var(--warn);
+  --color-nav-active: var(--nav-active);
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+html { font-size: 16px; }
+html[data-text='small'] { font-size: 14.5px; }
+html[data-text='large'] { font-size: 17.5px; }
+html[data-text='larger'] { font-size: 19px; }
+
+body {
+  background: var(--canvas);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'tnum' 1, 'cv11' 1;
+}
+
+.num { font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+
+.card { background: var(--surface); border-radius: 1.5rem; }
+.pill { border-radius: 9999px; }
+
+.btn-primary {
+  background: var(--primary); color: var(--primary-fg);
+  border-radius: 9999px; font-weight: 600; padding: 0.6rem 1.15rem;
+  display: inline-flex; align-items: center; gap: 0.4rem; transition: opacity .15s;
+}
+.btn-primary:hover { opacity: .9; }
+.btn-ghost {
+  background: var(--surface); color: var(--fg); border: 1px solid var(--border);
+  border-radius: 9999px; font-weight: 600; padding: 0.6rem 1.15rem;
+  display: inline-flex; align-items: center; gap: 0.4rem;
+}
+.icon-btn {
+  width: 2.5rem; height: 2.5rem; border-radius: 9999px; display: grid; place-items: center;
+  background: var(--surface); box-shadow: 0 1px 3px rgba(2, 32, 64, .08);
+}
+.icon-btn:hover { background: var(--surface-2); }
+
+.field {
+  width: 100%; background: var(--surface-2); border-radius: 9999px; padding: 0.7rem 1rem;
+  outline: none; color: var(--fg); border: 1px solid transparent;
+}
+.field:focus { border-color: var(--accent); }
+select.field { appearance: none; }
+
+.chip-dashed {
+  border: 1.5px dashed var(--border); border-radius: 9999px; padding: .4rem .9rem;
+  color: var(--muted); font-size: .9rem; display: inline-flex; align-items: center; gap: .3rem;
+}
+
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { transition: none !important; animation: none !important; }
+
+@keyframes sheet-in { from { opacity: 0; transform: translateY(16px) scale(.98); } to { opacity: 1; transform: none; } }
+.sheet-in { animation: sheet-in .22s ease-out; }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }
