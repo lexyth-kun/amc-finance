@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, PanelLeft, Plus, Settings as Gear, User, X, Lock, Sparkles } from 'lucide-react';
+import { Bell, Plus, Settings as Gear, User, X, Sparkles } from 'lucide-react';
 import clsx from 'clsx';
 import { NAV } from '../lib/nav';
-import { useStore, useIsPremium } from '../lib/store';
+import { useStore } from '../lib/store';
 import { useAuthSync, useSyncEngine } from '../lib/sync';
 import { useUI } from '../lib/ui';
-import { EARLY_ACCESS, FREE_LIMITS, LIMIT_LABEL } from '../lib/plan';
+import { FREE_LIMITS, LIMIT_LABEL } from '../lib/plan';
 import { Logo } from './ui';
 import { SheetHost } from './forms';
 import { MangaClickFX, MangaToastHost } from './MangaFX';
@@ -21,6 +21,12 @@ import {
   SvgScanReceipt,
   SvgWallet,
 } from './icons';
+
+/** Target exact resolution: 1080 x 1920 px (9:16 portrait), rendered from crisp 432 x 768 logical layout (x2.5 = 1080x1920) */
+const STAGE_DESIGN_W = 432;
+const STAGE_DESIGN_H = 768;
+const STAGE_MAX_W = 1080;
+const STAGE_MAX_H = 1920;
 
 function useTheme() {
   const { theme, textSize, reduceMotion } = useStore((s) => s.settings);
@@ -39,6 +45,114 @@ function useTheme() {
     document.documentElement.dataset.text = textSize;
     document.documentElement.classList.toggle('reduce-motion', reduceMotion);
   }, [textSize, reduceMotion]);
+}
+
+/** Block zoom-in, zoom-out (wheel, keyboard, pinch, double-tap) and non-input text selection / drag globally */
+function useAppLocks() {
+  useEffect(() => {
+    const isEditable = (target: EventTarget | null) => {
+      if (!(target instanceof Element)) return false;
+      return Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) e.preventDefault();
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        const k = e.key;
+        if (k === '+' || k === '-' || k === '=' || k === '_' || k === '0' || e.code === 'Equal' || e.code === 'Minus') {
+          e.preventDefault();
+        }
+        // Block Ctrl+A selecting UI text outside form inputs
+        if ((k === 'a' || k === 'A') && !isEditable(e.target)) {
+          e.preventDefault();
+        }
+      }
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length > 1) e.preventDefault();
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length > 1) e.preventDefault();
+    };
+
+    let lastTouchEnd = 0;
+    const onTouchEnd = (e: TouchEvent) => {
+      const now = Date.now();
+      if (now - lastTouchEnd <= 300 && !isEditable(e.target)) {
+        e.preventDefault();
+      }
+      lastTouchEnd = now;
+    };
+
+    const onGesture = (e: Event) => {
+      e.preventDefault();
+    };
+
+    const onSelectStart = (e: Event) => {
+      if (!isEditable(e.target)) e.preventDefault();
+    };
+
+    const onDragStart = (e: Event) => {
+      if (!isEditable(e.target)) e.preventDefault();
+    };
+
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('keydown', onKeyDown, { passive: false });
+    document.addEventListener('touchstart', onTouchStart, { passive: false });
+    document.addEventListener('touchmove', onTouchMove, { passive: false });
+    document.addEventListener('touchend', onTouchEnd, { passive: false });
+    document.addEventListener('gesturestart', onGesture, { passive: false });
+    document.addEventListener('gesturechange', onGesture, { passive: false });
+    document.addEventListener('gestureend', onGesture, { passive: false });
+    document.addEventListener('selectstart', onSelectStart);
+    document.addEventListener('dragstart', onDragStart);
+
+    return () => {
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('touchstart', onTouchStart);
+      document.removeEventListener('touchmove', onTouchMove);
+      document.removeEventListener('touchend', onTouchEnd);
+      document.removeEventListener('gesturestart', onGesture);
+      document.removeEventListener('gesturechange', onGesture);
+      document.removeEventListener('gestureend', onGesture);
+      document.removeEventListener('selectstart', onSelectStart);
+      document.removeEventListener('dragstart', onDragStart);
+    };
+  }, []);
+}
+
+/** Compute exact 1080x1920 (9:16) auto-fit scale for the current viewport */
+function useStageScale() {
+  const calc = () => {
+    const vw = window.innerWidth || STAGE_MAX_W;
+    const vh = window.innerHeight || STAGE_MAX_H;
+    const maxScale = STAGE_MAX_W / STAGE_DESIGN_W; // 2.5 => exact 1080x1920 px
+    return Math.min(vw / STAGE_DESIGN_W, vh / STAGE_DESIGN_H, maxScale);
+  };
+  const [scale, setScale] = useState(calc);
+
+  useEffect(() => {
+    const update = () => setScale(calc());
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+    };
+  }, []);
+
+  return {
+    scale,
+    outerW: Math.round(STAGE_DESIGN_W * scale * 100) / 100,
+    outerH: Math.round(STAGE_DESIGN_H * scale * 100) / 100,
+  };
 }
 
 export function AddMenu({ align = 'right', up = false }: { align?: 'right' | 'center'; up?: boolean }) {
@@ -65,11 +179,7 @@ export function AddMenu({ align = 'right', up = false }: { align?: 'right' | 'ce
       <button
         onClick={() => setOpen((o) => !o)}
         aria-label="Menu tambah"
-        className={
-          up
-            ? 'scan-fab grid h-14 w-14 place-items-center rounded-full'
-            : 'icon-btn'
-        }
+        className={up ? 'scan-fab grid h-14 w-14 place-items-center rounded-full' : 'icon-btn'}
       >
         <Plus size={up ? 24 : 18} />
       </button>
@@ -126,11 +236,8 @@ export function AddMenu({ align = 'right', up = false }: { align?: 'right' | 'ce
   );
 }
 
-function Sidebar() {
-  const collapsed = useStore((s) => s.settings.sidebarCollapsed);
-  const setSettings = useStore((s) => s.setSettings);
-  const premium = useIsPremium();
-  const plan = useStore((s) => s.plan);
+/** Compact portrait top bar with Mascot brand, account sync pill, notifications & settings */
+function AppTopBar() {
   const user = useAuthSync((s) => s.user);
   const syncStatus = useAuthSync((s) => s.status);
   const syncDot =
@@ -145,102 +252,40 @@ function Sidebar() {
             : 'bg-slate-400';
 
   return (
-    <aside
-      className={clsx(
-        'fixed inset-y-3 left-3 z-30 hidden flex-col rounded-[22px] border-[1.5px] border-line bg-surface shadow-[0_4px_0_var(--comic-shadow-soft),0_8px_24px_rgba(14,165,233,0.08)] transition-all md:flex',
-        collapsed ? 'w-[68px]' : 'w-[232px]',
-      )}
-    >
-      <div className={clsx('flex items-center px-4 pb-2 pt-4', collapsed ? 'flex-col gap-3' : 'justify-between')}>
-        <Link to="/overview">
-          <Logo compact={collapsed} />
-        </Link>
-        <button
-          onClick={() => setSettings({ sidebarCollapsed: !collapsed })}
-          className="rounded-lg p-1 text-muted hover:bg-surface-2 hover:text-fg"
-          title="Ciutkan sidebar"
+    <header className="z-20 flex shrink-0 items-center justify-between border-b-[1.5px] border-line/80 bg-surface/95 px-4 py-2.5 backdrop-blur-md">
+      <Link to="/overview">
+        <Logo />
+      </Link>
+      <div className="flex items-center gap-1.5">
+        <Link
+          to="/settings/account"
+          className="flex items-center gap-1.5 rounded-full border border-line bg-surface-2 py-1 pl-1.5 pr-2.5 text-xs font-bold text-fg hover:border-accent"
+          title="Akun & Sinkronisasi"
         >
-          <PanelLeft size={18} />
-        </button>
-      </div>
-      <nav className="flex-1 overflow-y-auto px-2.5 pb-2">
-        {NAV.map((g, gi) => (
-          <div key={gi} className="mt-1">
-            {g.title && !collapsed && (
-              <div className="px-2.5 pb-1 pt-2 text-[12px] font-bold text-muted">{g.title}</div>
-            )}
-            {g.title && collapsed && <div className="mx-3 my-2 h-px bg-line" />}
-            {g.items.map((it) => (
-              <NavLink
-                key={it.to}
-                to={it.to}
-                end
-                title={it.label}
-                className={({ isActive }) =>
-                  clsx(
-                    'mb-0.5 flex items-center gap-3 rounded-xl px-2.5 py-[7px] text-[14.5px] transition-all',
-                    isActive
-                      ? 'border border-sky-300/80 bg-nav-active font-bold text-accent-strong shadow-[0_2px_0_var(--comic-shadow-soft)] dark:border-cyan-500/40'
-                      : 'border border-transparent text-fg/85 hover:bg-surface-2 hover:translate-x-0.5',
-                    collapsed && 'justify-center',
-                  )
-                }
-              >
-                <it.icon size={17} strokeWidth={2} />
-                {!collapsed && <span className="flex-1">{it.label}</span>}
-                {!collapsed && it.badge && (
-                  <span className="rounded-full bg-accent-soft px-1.5 py-0.5 text-[9.5px] font-black tracking-wide text-accent-strong">
-                    {it.badge}
-                  </span>
-                )}
-                {!collapsed && it.premium && !premium && <Lock size={12} className="text-muted" />}
-              </NavLink>
-            ))}
-          </div>
-        ))}
-      </nav>
-      <div className={clsx('m-2.5 flex items-center gap-2 rounded-2xl border border-line/70 bg-surface-2 p-2.5', collapsed && 'flex-col')}>
-        <Link to="/settings/account" className="flex min-w-0 flex-1 items-center gap-2.5">
-          <div className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full border border-sky-300/70 bg-accent-soft text-xs font-bold text-accent-strong">
-            {user ? user.name.slice(0, 2).toUpperCase() : <User size={15} />}
-            {user && <span className={clsx('absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-surface-2', syncDot)} />}
-          </div>
-          {!collapsed && (
-            <div className="min-w-0 leading-tight">
-              <div className="truncate text-sm font-bold">{user ? user.name : 'Masuk / Akun'}</div>
-              <div className="truncate text-xs text-muted">
-                {user
-                  ? syncStatus === 'syncing' || syncStatus === 'pending'
-                    ? 'Menyinkronkan...'
-                    : 'Tersinkronisasi'
-                  : plan.tier === 'lifetime'
-                    ? 'Lifetime'
-                    : EARLY_ACCESS
-                      ? 'Early Access'
-                      : 'Paket Free'}
-              </div>
-            </div>
-          )}
+          <span className="relative grid h-6 w-6 place-items-center rounded-full bg-accent-soft text-[10px] font-extrabold text-accent-strong">
+            {user ? user.name.slice(0, 2).toUpperCase() : <User size={13} />}
+            {user && <span className={clsx('absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-surface-2', syncDot)} />}
+          </span>
+          <span className="max-w-[84px] truncate">{user ? user.name : 'Masuk'}</span>
         </Link>
-        <Link to="/settings/notifications" className="text-muted hover:text-fg" title="Notifikasi">
-          <Bell size={16} />
+        <Link to="/settings/notifications" className="icon-btn !h-8 !w-8" title="Notifikasi">
+          <Bell size={15} />
         </Link>
-        <Link to="/settings" className="text-muted hover:text-fg" title="Pengaturan">
-          <Gear size={16} />
+        <Link to="/settings" className="icon-btn !h-8 !w-8" title="Pengaturan">
+          <Gear size={15} />
         </Link>
       </div>
-    </aside>
+    </header>
   );
 }
 
 /**
- * Modern Fintech Bottom Navigation Bar (Mobile full-width bar + Desktop floating dock)
+ * Modern Fintech 5-Slot Bottom Navigation Bar pinned inside the 1080x1920 portrait stage,
  * with elevated Manga/Comic Center Scan Struk FAB + pure SVG icons.
  */
 function FintechBottomNav() {
   const [drawer, setDrawer] = useState(false);
   const loc = useLocation();
-  const collapsed = useStore((s) => s.settings.sidebarCollapsed);
 
   useEffect(() => setDrawer(false), [loc.pathname]);
 
@@ -248,168 +293,81 @@ function FintechBottomNav() {
   const isOverview = loc.pathname === '/overview';
   const isSpending = loc.pathname.startsWith('/spending') || loc.pathname === '/budget';
   const isChat = loc.pathname === '/chat';
-  const isCards = loc.pathname === '/cards' || loc.pathname === '/credit-cards' || loc.pathname === '/debit' || loc.pathname === '/other';
 
   const navItemCls = (active: boolean) =>
     clsx(
-      'group relative flex flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1.5 text-[11px] font-bold transition-all',
+      'group relative flex flex-col items-center justify-center gap-0.5 rounded-2xl px-1.5 py-1.5 text-[11px] font-bold transition-all',
       active ? 'text-accent-strong' : 'text-muted hover:text-fg',
     );
 
   return (
     <>
-      {/* 1) MOBILE FINTECH BOTTOM NAVBAR (< md) */}
-      <nav
-        aria-label="Navigasi utama"
-        className="fixed inset-x-0 bottom-0 z-40 md:hidden"
-      >
-        <div className="mx-auto max-w-lg px-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
-          <div className="relative grid grid-cols-5 items-end rounded-[26px] border-[1.5px] border-sky-300/90 bg-surface/95 px-1.5 py-1.5 shadow-[0_4px_0_var(--comic-shadow),0_10px_28px_rgba(14,165,233,0.16)] backdrop-blur-md dark:border-cyan-500/40">
-            {/* Slot 1: Beranda */}
-            <Link to="/overview" className={navItemCls(isOverview)}>
-              <span className={clsx('grid h-7 w-7 place-items-center rounded-xl', isOverview && 'manga-nav-active-icon bg-accent-soft')}>
-                <SvgHome size={20} active={isOverview} />
-              </span>
-              <span>Beranda</span>
-            </Link>
-
-            {/* Slot 2: Transaksi */}
-            <Link to="/spending" className={navItemCls(isSpending)}>
-              <span className={clsx('grid h-7 w-7 place-items-center rounded-xl', isSpending && 'manga-nav-active-icon bg-accent-soft')}>
-                <SvgReceiptList size={20} active={isSpending} />
-              </span>
-              <span>Transaksi</span>
-            </Link>
-
-            {/* Slot 3 (CENTER ELEVATED FAB): Foto / Scan Struk */}
-            <div className="relative flex flex-col items-center">
-              <Link
-                to="/scan"
-                aria-label="Foto atau Scan Struk"
-                className="scan-fab -mt-7 grid h-[54px] w-[54px] place-items-center rounded-full"
-              >
-                {/* Rotating dashed comic aura ring */}
-                <svg
-                  className="scan-aura-ring pointer-events-none absolute -inset-1.5 h-[64px] w-[64px] text-sky-400/80"
-                  viewBox="0 0 72 72"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <circle cx="36" cy="36" r="33" stroke="currentColor" strokeWidth="1.8" strokeDasharray="5 6" />
-                </svg>
-                <SvgScanReceipt size={25} />
-              </Link>
-              <span className={clsx('mt-2 text-[11px] font-extrabold leading-none', isScanActive ? 'text-accent-strong' : 'text-fg')}>
-                Scan
-              </span>
-            </div>
-
-            {/* Slot 4: Chat Catat AI */}
-            <Link to="/chat" className={navItemCls(isChat)}>
-              <span className={clsx('relative grid h-7 w-7 place-items-center rounded-xl', isChat && 'manga-nav-active-icon bg-accent-soft')}>
-                <SvgChatSpark size={20} active={isChat} />
-                <span className="absolute -right-1.5 -top-1 rounded-full bg-gradient-to-r from-sky-400 to-cyan-500 px-1 text-[8px] font-black leading-tight text-white">
-                  AI
-                </span>
-              </span>
-              <span>Chat</span>
-            </Link>
-
-            {/* Slot 5: Menu (All 22+ features drawer) */}
-            <button type="button" onClick={() => setDrawer(true)} className={navItemCls(drawer)}>
-              <span className={clsx('grid h-7 w-7 place-items-center rounded-xl', drawer && 'manga-nav-active-icon bg-accent-soft')}>
-                <SvgMenuGrid size={20} active={drawer} />
-              </span>
-              <span>Menu</span>
-            </button>
-          </div>
-        </div>
-      </nav>
-
-      {/* 2) DESKTOP FLOATING FINTECH DOCK (md+) */}
-      <nav
-        aria-label="Navigasi cepat finansial"
-        className={clsx(
-          'pointer-events-none fixed bottom-4 right-0 z-30 hidden justify-center px-6 transition-all md:flex',
-          collapsed ? 'left-[84px]' : 'left-[248px]',
-        )}
-      >
-        <div className="pointer-events-auto flex items-center gap-1.5 rounded-full border-[1.5px] border-sky-300/90 bg-surface/95 px-3 py-1.5 shadow-[0_4px_0_var(--comic-shadow),0_12px_30px_rgba(14,165,233,0.16)] backdrop-blur-md dark:border-cyan-500/40">
-          <Link
-            to="/overview"
-            className={clsx(
-              'flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition-all',
-              isOverview
-                ? 'bg-accent-soft text-accent-strong shadow-[0_2px_0_var(--comic-shadow-soft)]'
-                : 'text-muted hover:bg-surface-2 hover:text-fg',
-            )}
-          >
-            <SvgHome size={18} active={isOverview} className={clsx(isOverview && 'manga-nav-active-icon')} />
+      <nav aria-label="Navigasi utama" className="absolute inset-x-0 bottom-0 z-40 px-2.5 pb-2.5">
+        <div className="relative grid grid-cols-5 items-end rounded-[26px] border-[1.5px] border-sky-300/90 bg-surface/95 px-1.5 py-1.5 shadow-[0_4px_0_var(--comic-shadow),0_10px_28px_rgba(14,165,233,0.16)] backdrop-blur-md dark:border-cyan-500/40">
+          {/* Slot 1: Beranda */}
+          <Link to="/overview" className={navItemCls(isOverview)}>
+            <span className={clsx('grid h-7 w-7 place-items-center rounded-xl', isOverview && 'manga-nav-active-icon bg-accent-soft')}>
+              <SvgHome size={20} active={isOverview} />
+            </span>
             <span>Beranda</span>
           </Link>
 
-          <Link
-            to="/spending"
-            className={clsx(
-              'flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition-all',
-              isSpending
-                ? 'bg-accent-soft text-accent-strong shadow-[0_2px_0_var(--comic-shadow-soft)]'
-                : 'text-muted hover:bg-surface-2 hover:text-fg',
-            )}
-          >
-            <SvgReceiptList size={18} active={isSpending} className={clsx(isSpending && 'manga-nav-active-icon')} />
+          {/* Slot 2: Transaksi */}
+          <Link to="/spending" className={navItemCls(isSpending)}>
+            <span className={clsx('grid h-7 w-7 place-items-center rounded-xl', isSpending && 'manga-nav-active-icon bg-accent-soft')}>
+              <SvgReceiptList size={20} active={isSpending} />
+            </span>
             <span>Transaksi</span>
           </Link>
 
-          {/* CENTER ELEVATED SCAN BUTTON */}
-          <Link
-            to="/scan"
-            title="Foto / Scan Struk Otomatis"
-            className={clsx(
-              'scan-fab relative mx-2 -my-4 flex h-[58px] items-center gap-2 rounded-full px-5 font-extrabold tracking-tight',
-              isScanActive && 'ring-4 ring-sky-300/50',
-            )}
-          >
-            <SvgScanReceipt size={23} />
-            <span className="text-sm">Scan Struk</span>
-          </Link>
-
-          <Link
-            to="/chat"
-            className={clsx(
-              'relative flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition-all',
-              isChat
-                ? 'bg-accent-soft text-accent-strong shadow-[0_2px_0_var(--comic-shadow-soft)]'
-                : 'text-muted hover:bg-surface-2 hover:text-fg',
-            )}
-          >
-            <SvgChatSpark size={18} active={isChat} className={clsx(isChat && 'manga-nav-active-icon')} />
-            <span>Chat Catat</span>
-            <span className="rounded-full bg-gradient-to-r from-sky-400 to-cyan-500 px-1.5 py-0.5 text-[9px] font-black leading-none text-white">
-              AI
+          {/* Slot 3 (CENTER ELEVATED FAB): Foto / Scan Struk */}
+          <div className="relative flex flex-col items-center">
+            <Link
+              to="/scan"
+              aria-label="Foto atau Scan Struk"
+              className="scan-fab -mt-7 grid h-[54px] w-[54px] place-items-center rounded-full"
+            >
+              <svg
+                className="scan-aura-ring pointer-events-none absolute -inset-1.5 h-[64px] w-[64px] text-sky-400/80"
+                viewBox="0 0 72 72"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle cx="36" cy="36" r="33" stroke="currentColor" strokeWidth="1.8" strokeDasharray="5 6" />
+              </svg>
+              <SvgScanReceipt size={25} />
+            </Link>
+            <span className={clsx('mt-2 text-[11px] font-extrabold leading-none', isScanActive ? 'text-accent-strong' : 'text-fg')}>
+              Scan
             </span>
+          </div>
+
+          {/* Slot 4: Chat Catat AI */}
+          <Link to="/chat" className={navItemCls(isChat)}>
+            <span className={clsx('relative grid h-7 w-7 place-items-center rounded-xl', isChat && 'manga-nav-active-icon bg-accent-soft')}>
+              <SvgChatSpark size={20} active={isChat} />
+              <span className="absolute -right-1.5 -top-1 rounded-full bg-gradient-to-r from-sky-400 to-cyan-500 px-1 text-[8px] font-black leading-tight text-white">
+                AI
+              </span>
+            </span>
+            <span>Chat</span>
           </Link>
 
-          <Link
-            to="/cards"
-            className={clsx(
-              'flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition-all',
-              isCards
-                ? 'bg-accent-soft text-accent-strong shadow-[0_2px_0_var(--comic-shadow-soft)]'
-                : 'text-muted hover:bg-surface-2 hover:text-fg',
-            )}
-          >
-            <SvgWallet size={18} active={isCards} className={clsx(isCards && 'manga-nav-active-icon')} />
-            <span>Dompet</span>
-          </Link>
+          {/* Slot 5: Menu (All 24 features drawer) */}
+          <button type="button" onClick={() => setDrawer(true)} className={navItemCls(drawer)}>
+            <span className={clsx('grid h-7 w-7 place-items-center rounded-xl', drawer && 'manga-nav-active-icon bg-accent-soft')}>
+              <SvgMenuGrid size={20} active={drawer} />
+            </span>
+            <span>Menu</span>
+          </button>
         </div>
       </nav>
 
-      {/* Mobile Full Feature Drawer */}
+      {/* Full Feature Drawer inside the 1080x1920 stage */}
       {drawer && (
-        <div className="fixed inset-0 z-50 bg-sky-950/30 backdrop-blur-[2px] md:hidden" onClick={() => setDrawer(false)}>
+        <div className="fixed inset-0 z-50 bg-sky-950/30 backdrop-blur-[2px]" onClick={() => setDrawer(false)}>
           <div
-            className="sheet-in manga-panel absolute inset-x-0 bottom-0 max-h-[82vh] overflow-y-auto rounded-t-[28px] bg-surface p-5"
+            className="sheet-in manga-panel absolute inset-x-0 bottom-0 max-h-[84%] overflow-y-auto rounded-t-[28px] bg-surface p-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-center justify-between">
@@ -418,7 +376,6 @@ function FintechBottomNav() {
                 <X size={18} />
               </button>
             </div>
-            {/* Quick Capture Cards inside drawer */}
             <div className="mb-4 grid grid-cols-2 gap-2">
               <Link
                 to="/scan"
@@ -499,19 +456,38 @@ function UpgradeModal() {
 export default function Layout() {
   useTheme();
   useSyncEngine();
-  const collapsed = useStore((s) => s.settings.sidebarCollapsed);
+  useAppLocks();
+  const { scale, outerW, outerH } = useStageScale();
+  const scrollRef = useRef<HTMLElement>(null);
+  const loc = useLocation();
+
+  // Reset scroll to top on route change
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [loc.pathname]);
+
   return (
-    <div className="min-h-screen">
-      <Sidebar />
-      <main className={clsx('px-4 pb-32 pt-5 transition-all md:pb-32 md:pr-6', collapsed ? 'md:pl-[96px]' : 'md:pl-[264px]')}>
-        <div className="mx-auto max-w-[1180px]">
-          <Outlet />
+    <div className="amc-viewport-shell">
+      <div
+        className="amc-stage-outer"
+        style={{ width: `${outerW}px`, height: `${outerH}px` }}
+        data-target-resolution="1080x1920"
+      >
+        <div
+          className="amc-stage-inner"
+          style={{ transform: `scale(${scale})` }}
+        >
+          <AppTopBar />
+          <main ref={scrollRef} className="amc-scroll px-3.5 pb-28 pt-4">
+            <Outlet />
+          </main>
+          <FintechBottomNav />
+          <SheetHost />
+          <UpgradeModal />
+          <MangaToastHost />
         </div>
-      </main>
-      <FintechBottomNav />
-      <SheetHost />
-      <UpgradeModal />
-      <MangaToastHost />
+      </div>
+      {/* Keep click burst outside scaled container so clientX/clientY match pointer 1:1 */}
       <MangaClickFX />
     </div>
   );

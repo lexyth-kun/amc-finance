@@ -366,7 +366,7 @@ export default function ChatCapturePage() {
       </PageHeader>
 
       {/* Main Comic Chat Container */}
-      <div className="card flex h-[calc(100vh-235px)] min-h-[500px] flex-col overflow-hidden md:h-[calc(100vh-215px)]">
+      <div className="card flex h-[510px] flex-col overflow-hidden">
         {/* Chat Top Bar with Mascot + Auto-Save Manga Toggle */}
         <div className="bg-halftone-sky flex flex-wrap items-center justify-between gap-3 border-b-[1.5px] border-line px-4 py-3 sm:px-5">
           <div className="flex items-center gap-3">

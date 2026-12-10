@@ -207,12 +207,12 @@ export function Sheet({ title, onClose, onSave, children, wide }: { title: React
     return () => window.removeEventListener('keydown', h);
   }, [onClose, onSave]);
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-sky-950/25 backdrop-blur-[3px] sm:items-center" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-sky-950/25 backdrop-blur-[3px]" onMouseDown={onClose}>
       <div
         onMouseDown={(e) => e.stopPropagation()}
         className={clsx(
-          'sheet-in manga-panel max-h-[92vh] w-full overflow-y-auto rounded-t-[28px] bg-surface p-5 shadow-2xl sm:rounded-[28px]',
-          wide ? 'sm:max-w-2xl' : 'sm:max-w-[560px]',
+          'sheet-in manga-panel max-h-[88%] w-full overflow-y-auto rounded-t-[28px] bg-surface p-5 shadow-2xl',
+          wide ? 'max-w-full' : 'max-w-full',
         )}
       >
         <div className="mb-4 flex items-center justify-between gap-3">
