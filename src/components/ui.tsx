@@ -7,10 +7,10 @@ import { monthLabel, shiftMonth } from '../lib/format';
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="grid h-8 w-8 place-items-center rounded-[10px] bg-gradient-to-br from-sky-400 to-sky-700 text-[11px] font-black tracking-tight text-white shadow-sm">
-        AMC
+      <div className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[12px] bg-gradient-to-b from-white to-sky-100 dark:from-sky-950 dark:to-cyan-950 p-0.5 shadow-sm ring-1 ring-sky-200/70 dark:ring-cyan-500/30">
+        <img src="/mascot-head.png" alt="AMC Mascot" className="h-full w-full object-contain" />
       </div>
-      {!compact && <span className="text-[17px] font-bold tracking-tight">AMC</span>}
+      {!compact && <span className="text-[17px] font-extrabold tracking-tight">AMC</span>}
     </div>
   );
 }

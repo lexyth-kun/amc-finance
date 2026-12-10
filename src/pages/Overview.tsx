@@ -139,11 +139,14 @@ export default function Overview() {
           </div>
         );
 
-      case 'moneyFlow':
+      case 'moneyFlow': {
         if (income === 0 && spent === 0) return <p className="mt-2 text-sm text-muted">{TILE_META.moneyFlow.emptyHint}</p>;
+        const diff = income - spent;
         return (
           <div className="mt-2 space-y-1.5">
-            <div className="num text-2xl font-bold">{money(income - spent, { sign: true })}</div>
+            <div className={`num text-2xl font-bold ${diff >= 0 ? 'text-success' : 'text-danger'}`}>
+              {money(diff, { sign: true })}
+            </div>
             <div className="flex justify-between text-xs">
               <span className="num font-semibold text-success">↓ {money(income)} masuk</span>
               <span className="num font-semibold text-danger">↑ {money(spent)} keluar</span>
@@ -151,14 +154,15 @@ export default function Overview() {
             <Progress value={income > 0 ? Math.min(100, (spent / income) * 100) : 100} className="mt-2" />
           </div>
         );
+      }
 
       case 'savingsRate': {
         if (income <= 0) return <p className="mt-2 text-sm text-muted">{TILE_META.savingsRate.emptyHint}</p>;
         const rate = Math.round(((income - spent) / income) * 100);
         return (
           <div className="mt-2">
-            <div className="num text-3xl font-bold">{rate}%</div>
-            <p className="mt-1 text-xs text-muted">Ditabung {money(Math.max(0, income - spent))} dari pemasukan bulan ini</p>
+            <div className={`num text-3xl font-bold ${rate >= 0 ? 'text-success' : 'text-danger'}`}>{rate}%</div>
+            <p className="mt-1 text-xs text-muted">Surplus ditabung {money(Math.max(0, income - spent))} bulan ini</p>
           </div>
         );
       }
@@ -177,7 +181,9 @@ export default function Overview() {
         if (bills.length === 0) return <p className="mt-2 text-sm text-muted">{TILE_META.upcoming.emptyHint}</p>;
         return (
           <div className="mt-2">
-            <div className="num text-2xl font-bold">{money(billsLeftAmount)} <span className="text-sm font-normal text-muted">tersisa</span></div>
+            <div className={`num text-2xl font-bold ${billsLeftAmount > 0 ? 'text-danger' : 'text-success'}`}>
+              {money(billsLeftAmount)} <span className="text-sm font-normal text-muted">tersisa</span>
+            </div>
             <p className="mt-1 text-xs text-muted">{billsPaidPct}% tagihan lunas · {unpaidBills.length} belum dibayar</p>
             <Progress value={billsPaidPct} className="mt-2.5" />
           </div>
@@ -187,8 +193,8 @@ export default function Overview() {
         if (creditCards.length === 0) return <p className="mt-2 text-sm text-muted">{TILE_META.cardBills.emptyHint}</p>;
         return (
           <div className="mt-2">
-            <div className="num text-2xl font-bold">{money(totalCardLeft)}</div>
-            <p className="mt-1 text-xs text-muted">Sisa limit gabungan · {money(totalCardUsed)} terpakai di {creditCards.length} kartu</p>
+            <div className="num text-2xl font-bold text-danger">{money(totalCardUsed)} <span className="text-sm font-normal text-muted">tagihan</span></div>
+            <p className="mt-1 text-xs text-muted">Sisa limit {money(totalCardLeft)} di {creditCards.length} kartu</p>
           </div>
         );
 
@@ -198,7 +204,7 @@ export default function Overview() {
         if (recurCount === 0) return <p className="mt-2 text-sm text-muted">{TILE_META.subscriptions.emptyHint}</p>;
         return (
           <div className="mt-2">
-            <div className="num text-2xl font-bold">{money(recurSum)}</div>
+            <div className="num text-2xl font-bold text-danger">{money(recurSum)}</div>
             <p className="mt-1 text-xs text-muted">{recurCount} tagihan & langganan aktif</p>
           </div>
         );
@@ -207,7 +213,7 @@ export default function Overview() {
       case 'netWorth':
         return (
           <div className="mt-2">
-            <div className="num text-2xl font-bold">{money(nw.total)}</div>
+            <div className={`num text-2xl font-bold ${nw.total >= 0 ? 'text-success' : 'text-danger'}`}>{money(nw.total)}</div>
             <p className="mt-1 text-xs text-muted">Aset {money(nw.liquid + nw.nonLiquid)} · Utang {money(nw.liabilities)}</p>
           </div>
         );
@@ -238,7 +244,7 @@ export default function Overview() {
         const pct = gTarg > 0 ? Math.round((gCurr / gTarg) * 100) : 0;
         return (
           <div className="mt-2">
-            <div className="num text-2xl font-bold">{pct}% <span className="text-sm font-normal text-muted">tercapai</span></div>
+            <div className="num text-2xl font-bold text-success">{pct}% <span className="text-sm font-normal text-muted">tercapai</span></div>
             <p className="num mt-1 text-xs text-muted">{money(gCurr)} dari {money(gTarg)}</p>
             <Progress value={pct} className="mt-2.5" />
           </div>
@@ -263,8 +269,8 @@ export default function Overview() {
         if (recs.length === 0) return <p className="mt-2 text-sm text-muted">{TILE_META.receivables.emptyHint}</p>;
         return (
           <div className="mt-2">
-            <div className="num text-2xl font-bold">{money(owed)}</div>
-            <p className="mt-1 text-xs text-muted">{recs.length} catatan piutang belum lunas</p>
+            <div className="num text-2xl font-bold text-warn">{money(owed)}</div>
+            <p className="mt-1 text-xs text-muted">{recs.length} catatan piutang belum kembali</p>
           </div>
         );
       }
@@ -273,11 +279,11 @@ export default function Overview() {
         const totalDebt = totalCardUsed + mortgages.reduce((a, m) => a + m.remaining, 0) +
           installments.reduce((a, i) => a + Math.max(0, (i.months - i.paidMonths) * i.perMonth), 0) +
           loans.filter((l) => l.kind === 'borrowed').reduce((a, l) => a + Math.max(0, l.amount - l.repaid), 0);
-        if (totalDebt === 0) return <p className="mt-2 text-sm text-muted">Bebas utang! Tidak ada saldo pinjaman aktif.</p>;
+        if (totalDebt === 0) return <p className="mt-2 text-sm font-semibold text-success">Bebas utang! Tidak ada pinjaman aktif.</p>;
         return (
           <div className="mt-2">
-            <div className="num text-2xl font-bold">{money(totalDebt)}</div>
-            <p className="mt-1 text-xs text-muted">Total sisa pokok utang, kartu & cicilan</p>
+            <div className="num text-2xl font-bold text-danger">{money(totalDebt)}</div>
+            <p className="mt-1 text-xs text-muted">Total sisa pokok tagihan, kartu & cicilan</p>
           </div>
         );
       }
@@ -355,19 +361,23 @@ export default function Overview() {
         <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-line pt-4 sm:grid-cols-4">
           <Link to="/cards" className="rounded-2xl bg-surface-2 px-3.5 py-2.5 hover:bg-accent-soft/60">
             <div className="text-xs text-muted">Sisa Limit Kartu</div>
-            <div className="num mt-0.5 font-bold">{money(totalCardLeft)}</div>
+            <div className="num mt-0.5 font-bold text-accent-strong">{money(totalCardLeft)}</div>
           </Link>
-          <Link to="/bills" className="rounded-2xl bg-surface-2 px-3.5 py-2.5 hover:bg-accent-soft/60">
+          <Link to="/bills" className="rounded-2xl bg-rose-500/10 px-3.5 py-2.5 hover:bg-rose-500/15">
             <div className="text-xs text-muted">Sisa Tagihan</div>
-            <div className="num mt-0.5 font-bold">{money(billsLeftAmount)}</div>
+            <div className={`num mt-0.5 font-bold ${billsLeftAmount > 0 ? 'text-danger' : 'text-success'}`}>
+              {money(billsLeftAmount)}
+            </div>
           </Link>
           <Link to="/budget" className="rounded-2xl bg-surface-2 px-3.5 py-2.5 hover:bg-accent-soft/60">
             <div className="text-xs text-muted">Aman / Hari</div>
             <div className="num mt-0.5 font-bold">{budgetLimit ? money(safePerDay) : 'Atur'}</div>
           </Link>
-          <Link to="/net-worth" className="rounded-2xl bg-surface-2 px-3.5 py-2.5 hover:bg-accent-soft/60">
+          <Link to="/net-worth" className="rounded-2xl bg-emerald-500/10 px-3.5 py-2.5 hover:bg-emerald-500/15">
             <div className="text-xs text-muted">Kekayaan Bersih</div>
-            <div className="num mt-0.5 font-bold">{money(nw.total)}</div>
+            <div className={`num mt-0.5 font-bold ${nw.total >= 0 ? 'text-success' : 'text-danger'}`}>
+              {money(nw.total)}
+            </div>
           </Link>
         </div>
       </div>

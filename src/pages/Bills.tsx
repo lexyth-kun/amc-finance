@@ -68,14 +68,16 @@ export function BillsPage() {
       <div className="card mb-6 p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm text-muted">Sisa harus dibayar · {monthLabel(month)}</span>
-          <span className="rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent-strong">
+          <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-success">
             {paidPct}% lunas
           </span>
         </div>
-        <div className="num mt-1 text-4xl font-extrabold">{money(leftSum)}</div>
+        <div className={clsx('num mt-1 text-4xl font-extrabold', leftSum > 0 ? 'text-danger' : 'text-success')}>
+          {money(leftSum)}
+        </div>
         <Progress value={paidPct} className="mt-4" />
         <div className="num mt-2.5 flex flex-wrap justify-between gap-2 text-xs text-muted">
-          <span>Sudah dibayar <b className="text-fg">{money(paidSum)}</b> dari <b className="text-fg">{money(total)}</b></span>
+          <span>Sudah dibayar <b className="text-success">{money(paidSum)}</b> dari <b className="text-fg">{money(total)}</b></span>
           <span>Bulan lalu lunas: {money(prevPaid)}</span>
         </div>
       </div>
@@ -94,10 +96,10 @@ export function BillsPage() {
                   className={clsx(
                     'grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 transition',
                     isPaid
-                      ? 'border-accent bg-accent text-white'
+                      ? 'border-emerald-500 bg-emerald-500 text-white'
                       : isOverdue
                         ? 'border-rose-400 text-transparent hover:border-danger'
-                        : 'border-line text-transparent hover:border-accent',
+                        : 'border-line text-transparent hover:border-emerald-500',
                   )}
                 >
                   <Check size={16} />
@@ -110,12 +112,15 @@ export function BillsPage() {
                     <span>Tgl {b.dueDay}</span>
                     {b.autoDebit && <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold text-accent-strong">Autodebet</span>}
                     {b.platform && <span>· {b.platform}</span>}
-                    {isPaid && <span className="font-semibold text-accent-strong">· Lunas</span>}
+                    {isPaid && <span className="font-semibold text-success">· Lunas</span>}
                     {isOverdue && <span className="font-semibold text-danger">· Terlambat</span>}
                   </div>
                 </button>
               </div>
-              <button onClick={() => open('bill', b.id)} className="num text-right font-extrabold">
+              <button
+                onClick={() => open('bill', b.id)}
+                className={clsx('num text-right font-extrabold', isPaid ? 'text-success' : 'text-danger')}
+              >
                 {money(b.amount)}
               </button>
             </div>
@@ -331,8 +336,10 @@ export function PersonLoansPage({ kind }: { kind: 'receivable' | 'borrowed' }) {
       </PageHeader>
 
       <div className="card mb-5 p-5">
-        <div className="text-sm text-muted">{isRec ? 'Masih Harus Diterima' : 'Masih Harus Dibayar'}</div>
-        <div className="num mt-1 text-3xl font-extrabold">{money(totalOwed)}</div>
+        <div className="text-sm text-muted">{isRec ? 'Masih Harus Diterima (Piutang)' : 'Masih Harus Dibayar (Pinjaman)'}</div>
+        <div className={clsx('num mt-1 text-3xl font-extrabold', isRec ? 'text-warn' : 'text-danger')}>
+          {money(totalOwed)}
+        </div>
         <div className="mt-1 text-xs text-muted">{items.length} catatan</div>
       </div>
 
@@ -347,7 +354,9 @@ export function PersonLoansPage({ kind }: { kind: 'receivable' | 'borrowed' }) {
                   <div className="text-lg font-bold">{l.person}</div>
                   <div className="text-xs text-muted">{l.note || 'Tanpa catatan'} {l.dueDate ? `· Jatuh tempo ${l.dueDate}` : ''}</div>
                 </button>
-                <span className="num font-extrabold">{money(left)}</span>
+                <span className={clsx('num font-extrabold', left === 0 ? 'text-success' : isRec ? 'text-warn' : 'text-danger')}>
+                  {money(left)}
+                </span>
               </div>
               <Progress value={pct} className="mt-3.5" />
               <div className="num mt-2 flex items-center justify-between text-xs text-muted">

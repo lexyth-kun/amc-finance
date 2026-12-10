@@ -3,46 +3,70 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --canvas: #f2f7fb;
+  --canvas: #f3faff;
   --surface: #ffffff;
-  --surface-2: #eef5fa;
-  --border: #e2ecf3;
-  --fg: #0b1b2b;
-  --muted: #64788c;
-  --accent: #0ea5e9;        /* sky blue */
-  --accent-soft: #e0f2fe;   /* sky blue muda */
-  --accent-strong: #075985; /* sky blue gelap */
-  --primary: #0c4a6e;       /* tombol utama */
+  --surface-2: #e7f6ff;
+  --border: #cdeaff;
+  --fg: #0e2841;
+  --muted: #5a7b98;
+
+  /* Biru Muda, Cyan, & Sky Blue (tanpa biru gelap pekat) */
+  --accent: #0ea5e9;        /* Sky Blue */
+  --accent-cyan: #06b6d4;   /* Cyan */
+  --accent-soft: #dff4ff;   /* Biru Muda */
+  --accent-strong: #0284c7; /* Sky-Cyan tegas & cerah */
+  --primary: #0ea5e9;       /* Tombol utama Sky Blue */
   --primary-fg: #ffffff;
-  --danger: #e11d48;
-  --success: #0284c7;
-  --warn: #d97706;
   --nav-active: rgba(14, 165, 233, 0.14);
 
-  /* pastel tiles */
-  --t-sky: #e0f2fe; --t-ice: #e6f6ff; --t-mint: #dcfce7; --t-lav: #ede9fe;
-  --t-peach: #ffedd5; --t-rose: #ffe4e6; --t-sand: #fef9c3; --t-teal: #ccfbf1;
+  /* Warna semantik asli: Hijau (Surplus), Merah (Tagihan/Utang), Kuning (Piutang/Warning) */
+  --success: #16a34a;
+  --danger: #ef4444;
+  --warn: #d97706;
+
+  /* Tile tints: Biru Muda / Cyan / Sky Blue + Hijau (Surplus) + Merah (Tagihan) + Kuning (Piutang) */
+  --t-sky: #e0f2fe;
+  --t-cyan: #cffafe;
+  --t-ice: #e8f8ff;
+  --t-mint: #dcfce7;  /* Hijau: Surplus / Tabungan */
+  --t-rose: #ffe4e6;  /* Merah: Tagihan / Utang */
+  --t-sand: #fef3c7;  /* Kuning: Piutang / Peringatan */
+  --t-lav: #e0f7ff;
+  --t-peach: #fef3c7;
+  --t-teal: #ccfbf1;
 }
 
 .dark {
-  --canvas: #04080e;
-  --surface: #0d1621;
-  --surface-2: #142130;
-  --border: #1b2b3d;
-  --fg: #e8f3fb;
-  --muted: #86a0b6;
-  --accent: #38bdf8;
-  --accent-soft: rgba(56, 189, 248, 0.14);
-  --accent-strong: #7dd3fc;
-  --primary: #38bdf8;
-  --primary-fg: #04121f;
-  --danger: #fb7185;
-  --success: #38bdf8;
-  --warn: #fbbf24;
-  --nav-active: rgba(56, 189, 248, 0.16);
+  --canvas: #050c14;
+  --surface: #0b1724;
+  --surface-2: #112438;
+  --border: #1b3652;
+  --fg: #ecfeff;
+  --muted: #80a8c8;
 
-  --t-sky: #0c2a3f; --t-ice: #0b2233; --t-mint: #0c2a1f; --t-lav: #1d1a38;
-  --t-peach: #2d1d10; --t-rose: #2e1219; --t-sand: #29250c; --t-teal: #0a2a28;
+  /* Biru Muda, Cyan, & Sky Blue di Mode Gelap */
+  --accent: #22d3ee;        /* Cyan cerah */
+  --accent-cyan: #38bdf8;   /* Sky Blue cerah */
+  --accent-soft: rgba(34, 211, 238, 0.16);
+  --accent-strong: #67e8f9; /* Light Cyan-Sky */
+  --primary: #22d3ee;
+  --primary-fg: #031824;
+  --nav-active: rgba(56, 189, 248, 0.18);
+
+  /* Warna semantik asli di Mode Gelap */
+  --success: #22c55e;
+  --danger: #f87171;
+  --warn: #facc15;
+
+  --t-sky: #0c263b;
+  --t-cyan: #0a2a38;
+  --t-ice: #0d2335;
+  --t-mint: #0b2d1e;  /* Hijau: Surplus */
+  --t-rose: #31121a;  /* Merah: Tagihan */
+  --t-sand: #2f250a;  /* Kuning: Piutang */
+  --t-lav: #0c283a;
+  --t-peach: #2e230b;
+  --t-teal: #0a2c2b;
 }
 
 @theme inline {
@@ -83,11 +107,24 @@ body {
 .pill { border-radius: 9999px; }
 
 .btn-primary {
-  background: var(--primary); color: var(--primary-fg);
-  border-radius: 9999px; font-weight: 600; padding: 0.6rem 1.15rem;
-  display: inline-flex; align-items: center; gap: 0.4rem; transition: opacity .15s;
+  background: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 52%, #06b6d4 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.28);
+  border-radius: 9999px;
+  font-weight: 600;
+  padding: 0.6rem 1.15rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  transition: opacity .15s, transform .15s;
 }
-.btn-primary:hover { opacity: .9; }
+.dark .btn-primary {
+  background: linear-gradient(135deg, #67e8f9 0%, #38bdf8 52%, #0ea5e9 100%);
+  color: #031824;
+  box-shadow: 0 4px 16px rgba(34, 211, 238, 0.25);
+}
+.btn-primary:hover { opacity: .94; }
+
 .btn-ghost {
   background: var(--surface); color: var(--fg); border: 1px solid var(--border);
   border-radius: 9999px; font-weight: 600; padding: 0.6rem 1.15rem;
@@ -95,7 +132,7 @@ body {
 }
 .icon-btn {
   width: 2.5rem; height: 2.5rem; border-radius: 9999px; display: grid; place-items: center;
-  background: var(--surface); box-shadow: 0 1px 3px rgba(2, 32, 64, .08);
+  background: var(--surface); box-shadow: 0 1px 3px rgba(14, 165, 233, .10);
 }
 .icon-btn:hover { background: var(--surface-2); }
 

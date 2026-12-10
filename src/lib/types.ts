@@ -21,6 +21,10 @@ export interface Card {
   rewardsEnabled?: boolean;
   points?: number;
   annualFee?: number;
+  // premium world card design & custom photo
+  designId?: string;
+  network?: 'visa' | 'mastercard' | 'amex' | 'jcb' | 'gpn' | 'unionpay';
+  photo?: string;
   createdAt: string;
 }
 

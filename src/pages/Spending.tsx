@@ -356,12 +356,12 @@ export function SpendingPage() {
                     <div key={m.mk} className="flex flex-col items-center">
                       <div className="flex h-24 w-full items-end justify-center gap-1">
                         <div
-                          className="w-2.5 rounded-t bg-accent"
+                          className="w-2.5 rounded-t bg-emerald-500"
                           style={{ height: `${Math.max(4, (m.inc / mx) * 100)}%` }}
                           title={`Masuk: ${money(m.inc)}`}
                         />
                         <div
-                          className="w-2.5 rounded-t bg-rose-500"
+                          className="w-2.5 rounded-t bg-red-500"
                           style={{ height: `${Math.max(4, (m.exp / mx) * 100)}%` }}
                           title={`Keluar: ${money(m.exp)}`}
                         />
@@ -872,12 +872,12 @@ export function StatisticsPage() {
               <div className="mb-3 flex items-center justify-between">
                 <span className="font-bold">Pemasukan vs. Pengeluaran</span>
                 <div className="flex items-center gap-3 text-xs text-muted">
-                  <span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-accent" /> Masuk</span>
-                  <span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-rose-500" /> Keluar</span>
+                  <span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-emerald-500" /> Masuk</span>
+                  <span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-red-500" /> Keluar</span>
                 </div>
               </div>
               <svg viewBox="0 0 300 120" className="h-40 w-full">
-                <path d={toPath(incPts)} fill="none" stroke="var(--accent)" strokeWidth="2.4" strokeLinecap="round" />
+                <path d={toPath(incPts)} fill="none" stroke="var(--success)" strokeWidth="2.4" strokeLinecap="round" />
                 <path d={toPath(expPts)} fill="none" stroke="var(--danger)" strokeWidth="2.4" strokeLinecap="round" />
               </svg>
             </div>

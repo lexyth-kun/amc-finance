@@ -526,7 +526,7 @@ export default function SettingsPage() {
               <div>
                 <h2 className="text-xl font-bold">Tampilan</h2>
                 <p className="mt-1 text-sm text-muted">
-                  Tema Terang menggunakan nuansa Putih, Sky Blue Muda, & Sky Blue Gelap. Tema Gelap mempertahankan aksen Sky Blue yang tajam dan nyaman di mata.
+                  Nuansa Biru Muda, Cyan, & Sky Blue yang segar, dengan warna asli Hijau untuk Surplus, Merah untuk Tagihan/Pengeluaran, dan Kuning untuk Piutang.
                 </p>
               </div>
 
@@ -536,9 +536,9 @@ export default function SettingsPage() {
                 <div className="grid grid-cols-3 gap-3">
                   {(
                     [
-                      { id: 'system', label: 'Sistem', icon: Monitor, preview: 'bg-gradient-to-br from-[#f2f7fb] via-[#e0f2fe] to-[#0d1621]' },
-                      { id: 'light', label: 'Terang (Sky)', icon: Sun, preview: 'bg-gradient-to-br from-white via-[#e0f2fe] to-[#075985]' },
-                      { id: 'dark', label: 'Gelap (Sky)', icon: Moon, preview: 'bg-gradient-to-br from-[#04080e] via-[#0d1621] to-[#38bdf8]' },
+                      { id: 'system', label: 'Sistem', icon: Monitor, preview: 'bg-gradient-to-br from-[#f3faff] via-[#67e8f9] to-[#0b1724]' },
+                      { id: 'light', label: 'Terang (Cyan-Sky)', icon: Sun, preview: 'bg-gradient-to-br from-white via-[#bae6fd] to-[#38bdf8]' },
+                      { id: 'dark', label: 'Gelap (Cyan-Sky)', icon: Moon, preview: 'bg-gradient-to-br from-[#050c14] via-[#112438] to-[#22d3ee]' },
                     ] as { id: ThemeMode; label: string; icon: LucideIcon; preview: string }[]
                   ).map((t) => (
                     <button
@@ -592,7 +592,7 @@ export default function SettingsPage() {
               <div className="space-y-3">
                 <ToggleRow
                   label="Warnai Nominal"
-                  hint="Pemasukan berwarna Sky Blue, pengeluaran berwarna merah."
+                  hint="Surplus/pemasukan berwarna hijau, tagihan/pengeluaran merah, dan piutang kuning."
                   checked={settings.colorCode}
                   onChange={(v) => setSettings({ colorCode: v })}
                 />

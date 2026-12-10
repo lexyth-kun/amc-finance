@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from 'react';
-import { Lock, Plus, Trash2, Minus, ChevronUp, ChevronDown, ImagePlus } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+import { Lock, Plus, Trash2, Minus, ChevronUp, ChevronDown, ImagePlus, Globe, Search, X } from 'lucide-react';
 import clsx from 'clsx';
 import { useUI } from '../lib/ui';
 import { useStore, canAdd, useIsPremium, ALL_TILES, type TileId } from '../lib/store';
 import { CURRENCIES, formatInput, parseAmount, todayKey, monthKey, monthLabel, useMoney } from '../lib/format';
-import type { AssetCategory, BillFrequency, CardType, Repeat, TxType } from '../lib/types';
+import type { AssetCategory, BillFrequency, Card, CardType, Repeat, TxType } from '../lib/types';
+import { CARD_NETWORKS, CARD_REGIONS, WORLD_CARD_DESIGNS, type CardRegion, type WorldCardDesign } from '../lib/cardDesigns';
 import { Label, Segmented, Sheet, ToggleRow } from './ui';
 import { CARD_COLORS, CardVisual } from './CardVisual';
 import { TILE_META } from '../pages/overviewTiles';
@@ -158,42 +159,228 @@ function CardForm() {
   const { cards, add, update, remove, settings } = useStore();
   const premium = useIsPremium();
   const ex = cards.find((c) => c.id === editId);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const [showGallery, setShowGallery] = useState(false);
+  const [regionFilter, setRegionFilter] = useState<'all' | CardRegion>('all');
+  const [designQuery, setDesignQuery] = useState('');
+
   const [f, setF] = useState({
-    type: ex?.type ?? ('credit' as CardType), bank: ex?.bank ?? '', name: ex?.name ?? '', last4: ex?.last4 ?? '', expiry: ex?.expiry ?? '',
-    currency: ex?.currency ?? settings.currency, color: ex?.color ?? 'sky', limit: ex?.limit ?? 0, startingUsed: ex?.startingUsed ?? 0,
-    startingBalance: ex?.startingBalance ?? 0, dueDay: ex?.dueDay ?? 25, statementDay: ex?.statementDay ?? (null as number | null),
-    interest: ex?.interest ?? 0, rewardsEnabled: ex?.rewardsEnabled ?? false, points: ex?.points ?? 0, annualFee: ex?.annualFee ?? 0,
+    type: ex?.type ?? ('credit' as CardType),
+    bank: ex?.bank ?? '',
+    name: ex?.name ?? '',
+    last4: ex?.last4 ?? '',
+    expiry: ex?.expiry ?? '',
+    currency: ex?.currency ?? settings.currency,
+    color: ex?.color ?? 'sky',
+    designId: ex?.designId ?? (undefined as string | undefined),
+    network: ex?.network ?? (undefined as Card['network']),
+    photo: ex?.photo ?? (undefined as string | undefined),
+    limit: ex?.limit ?? 0,
+    startingUsed: ex?.startingUsed ?? 0,
+    startingBalance: ex?.startingBalance ?? 0,
+    dueDay: ex?.dueDay ?? 25,
+    statementDay: ex?.statementDay ?? (null as number | null),
+    interest: ex?.interest ?? 0,
+    rewardsEnabled: ex?.rewardsEnabled ?? false,
+    points: ex?.points ?? 0,
+    annualFee: ex?.annualFee ?? 0,
   });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
   const credit = f.type === 'credit' || f.type === 'paylater' || f.type === 'loan';
+
+  const applyWorldDesign = (d: WorldCardDesign) => {
+    setF((p) => ({
+      ...p,
+      designId: d.id,
+      photo: undefined,
+      bank: d.bank,
+      name: d.name,
+      network: d.network,
+      type: d.defaultType,
+      currency: CURRENCIES.includes(d.currency) ? d.currency : p.currency,
+    }));
+    setShowGallery(false);
+  };
+
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 404;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        const scale = Math.max(canvas.width / img.width, canvas.height / img.height);
+        const nw = img.width * scale;
+        const nh = img.height * scale;
+        ctx.drawImage(img, (canvas.width - nw) / 2, (canvas.height - nh) / 2, nw, nh);
+        setF((p) => ({ ...p, photo: canvas.toDataURL('image/jpeg', 0.82), designId: undefined }));
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const filteredDesigns = WORLD_CARD_DESIGNS.filter((d) => {
+    if (regionFilter !== 'all' && d.region !== regionFilter) return false;
+    if (!designQuery.trim()) return true;
+    const q = designQuery.toLowerCase();
+    return d.bank.toLowerCase().includes(q) || d.name.toLowerCase().includes(q) || d.network.toLowerCase().includes(q);
+  });
+
   const save = () => {
     if (!ex && f.type !== 'cash' && !canAdd('cards')) return showUpgrade('cards');
-    if (ex) update('cards', ex.id, f); else add('cards', { ...f, createdAt: new Date().toISOString() });
+    if (ex) update('cards', ex.id, f);
+    else add('cards', { ...f, createdAt: new Date().toISOString() });
     close();
   };
+
   return (
-    <Sheet title={ex ? 'Ubah Kartu' : 'Tambah Kartu'} onClose={close} onSave={save}>
-      <div className="mx-auto mb-4 max-w-[300px]"><CardVisual card={f} amount={credit ? f.limit - f.startingUsed : f.startingBalance} /></div>
+    <Sheet title={ex ? 'Ubah Kartu' : 'Tambah Kartu'} onClose={close} onSave={save} wide={showGallery}>
+      <div className="mx-auto mb-4 max-w-[310px]">
+        <CardVisual card={f} amount={credit ? f.limit - f.startingUsed : f.startingBalance} />
+      </div>
       <Stack>
         <div>
-          <Label>Tampilan</Label>
+          <Label>Tampilan & Desain Kartu Dunia</Label>
           <div className="flex flex-wrap items-center gap-2">
             {Object.entries(CARD_COLORS).map(([k, c]) => (
-              <button key={k} type="button" title={c.label} onClick={() => set('color', k)}
-                className={clsx('h-8 w-8 rounded-full ring-offset-2 ring-offset-surface', f.color === k && 'ring-2 ring-accent')} style={{ background: c.bg }} />
+              <button
+                key={k}
+                type="button"
+                title={c.label}
+                onClick={() => setF((p) => ({ ...p, color: k, designId: undefined, photo: undefined }))}
+                className={clsx(
+                  'h-8 w-8 rounded-full ring-offset-2 ring-offset-surface',
+                  !f.designId && !f.photo && f.color === k && 'ring-2 ring-accent',
+                )}
+                style={{ background: c.bg }}
+              />
             ))}
-            {premium ? <button type="button" className="chip-dashed" title="Segera hadir"><ImagePlus size={13} />Foto</button> : <><LockedChip label="Desain" feature="Desain kartu bank" /><LockedChip label="Foto" feature="Foto kartu sendiri" /></>}
+            {premium ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowGallery((s) => !s)}
+                  className={clsx(
+                    'chip-dashed !border-solid',
+                    showGallery || f.designId ? '!border-accent bg-accent-soft !text-accent-strong font-semibold' : '',
+                  )}
+                >
+                  <Globe size={13} /> Desain Dunia ({WORLD_CARD_DESIGNS.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  className={clsx('chip-dashed', f.photo && '!border-accent bg-accent-soft !text-accent-strong font-semibold')}
+                >
+                  <ImagePlus size={13} /> {f.photo ? 'Ganti Foto' : 'Foto Kartu'}
+                </button>
+                {f.photo && (
+                  <button
+                    type="button"
+                    onClick={() => set('photo', undefined)}
+                    className="chip-dashed !text-danger"
+                    title="Hapus foto kartu"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+                <input ref={photoInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
+              </>
+            ) : (
+              <>
+                <LockedChip label="Desain Dunia" feature="Desain kartu bank seluruh dunia" />
+                <LockedChip label="Foto Kartu" feature="Foto kartu fisik sendiri" />
+              </>
+            )}
           </div>
         </div>
-        <Segmented value={f.type} onChange={(v) => set('type', v)} options={[
-          { value: 'credit', label: 'Kredit' }, { value: 'debit', label: 'Debit' }, { value: 'paylater', label: 'Paylater' }, { value: 'loan', label: 'Pinjaman' }, { value: 'cash', label: 'Tunai' },
-        ]} />
+
+        {/* Interactive World Bank Card Design Picker */}
+        {showGallery && premium && (
+          <div className="rounded-3xl bg-surface-2 p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-accent-strong">
+                Pilih Kartu Bank Dunia (BCA, Mandiri, Amex, Chase, DBS, Wise...)
+              </span>
+              <button type="button" onClick={() => setShowGallery(false)} className="text-xs font-semibold text-muted hover:text-fg">
+                Tutup
+              </button>
+            </div>
+            <div className="relative">
+              <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+              <input
+                className="field !bg-surface !py-2 !pl-9 text-sm"
+                placeholder="Cari BCA, Mandiri, American Express, Chase, DBS, Wise, JCB..."
+                value={designQuery}
+                onChange={(e) => setDesignQuery(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {CARD_REGIONS.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setRegionFilter(r.id)}
+                  className={clsx(
+                    'rounded-full px-2.5 py-1 text-xs font-semibold transition',
+                    regionFilter === r.id ? 'bg-primary text-primary-fg' : 'bg-surface text-muted hover:text-fg',
+                  )}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+            <div className="grid max-h-64 grid-cols-2 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-3">
+              {filteredDesigns.map((d) => (
+                <CardVisual
+                  key={d.id}
+                  small
+                  active={f.designId === d.id}
+                  onClick={() => applyWorldDesign(d)}
+                  card={{
+                    bank: d.bank,
+                    name: d.name,
+                    type: d.defaultType,
+                    last4: f.last4 || '4242',
+                    color: 'sky',
+                    designId: d.id,
+                    network: d.network,
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        <Segmented
+          value={f.type}
+          onChange={(v) => set('type', v)}
+          options={[
+            { value: 'credit', label: 'Kredit' },
+            { value: 'debit', label: 'Debit' },
+            { value: 'paylater', label: 'Paylater' },
+            { value: 'loan', label: 'Pinjaman' },
+            { value: 'cash', label: 'Tunai' },
+          ]}
+        />
         <Grid>
-          <Text label="Bank" value={f.bank} onChange={(v) => set('bank', v)} placeholder="BCA" />
-          <Text label="Nama Produk" value={f.name} onChange={(v) => set('name', v)} placeholder="Everyday Card" />
+          <Text label="Bank / Penerbit" value={f.bank} onChange={(v) => set('bank', v)} placeholder="BCA / American Express" />
+          <Text label="Nama Produk" value={f.name} onChange={(v) => set('name', v)} placeholder="Everyday / Platinum" />
           <Text label="4 Digit Terakhir" value={f.last4} onChange={(v) => set('last4', v.replace(/\D/g, '').slice(0, 4))} placeholder="1234" />
           <Text label="Masa Berlaku" value={f.expiry} onChange={(v) => set('expiry', v)} placeholder="MM/YY" />
           <Select label="Mata Uang" value={f.currency} onChange={(v) => set('currency', v)} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
+          <Select
+            label="Jaringan Kartu"
+            value={f.network ?? ''}
+            onChange={(v) => set('network', (v || undefined) as Card['network'])}
+            options={[{ value: '', label: 'Tanpa Logo' }, ...CARD_NETWORKS.map((n) => ({ value: n.id, label: n.label }))]}
+          />
         </Grid>
         {credit ? (
           <Grid>
