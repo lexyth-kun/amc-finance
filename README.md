@@ -1,38 +1,30 @@
 # AMC — Financial Tracker PWA
 
-Aplikasi pencatat keuangan, kartu kredit/debit, tagihan, cicilan, anggaran harian, portofolio investasi, dan kekayaan bersih (*Net Worth*) berbasis **Progressive Web App (PWA)** dengan privasi penuh (*offline-first*, tanpa login bank).
+Aplikasi pencatat keuangan, kartu kredit/debit dunia, tagihan, cicilan, anggaran harian, portofolio investasi, dan kekayaan bersih (*Net Worth*) berbasis **Progressive Web App (PWA)** dengan **Database Per Akun & Sinkronisasi Otomatis**.
 
-- **Tema Terang**: Putih bersih, Sky Blue Muda (`#e0f2fe`), & Sky Blue Gelap (`#075985` / `#0c4a6e`)
-- **Tema Gelap**: Dark Navy-Black (`#04080e` / `#0d1621`) dengan aksen Sky Blue (`#38bdf8`)
+- **Palet Warna**: Putih bersih, Biru Muda (`#dff4ff`), Cyan (`#06b6d4` / `#22d3ee`), & Sky Blue (`#0ea5e9` / `#38bdf8`), dipadukan warna semantik asli **Hijau** (Surplus/Pemasukan), **Merah** (Tagihan/Pengeluaran/Utang), dan **Kuning** (Piutang/Peringatan).
+- **64 Desain Kartu Asli Bank Dunia (`public/cards/*.webp`)**: Menampilkan artwork kartu depan resmi original dari BCA (11 kartu), Mandiri (5 kartu), BNI (4 kartu), BRI (4 kartu), CIMB Niaga, Danamon Amex, UOB, Permata, Bank Mega, Jenius, Maybank, American Express (8 kartu), Chase, Citi, Apple Card, DBS, OCBC, HSBC, Standard Chartered, dan Revolut.
+- **Database Per Akun & Sinkronisasi (`functions/api/[[route]].ts` & `src/lib/sync.ts`)**:
+  - Registrasi & Login akun dengan password hashing `PBKDF2-SHA256`.
+  - Penyimpanan database terisolasi per akun (`vaults`), sinkronisasi otomatis latar belakang + tombol **Sinkronkan Sekarang**, manajemen sesi perangkat aktif (`/settings/sessions`), dan berbagi database rumah tangga dengan **Kode Pasangan** (`/settings/partner`).
+  - Mendukung **Cloudflare D1 SQLite (`env.DB`)**, **Cloudflare KV (`env.AMC_KV`)**, server pengembangan lokal (`.data/amc-accounts-db.json`), serta fallback **IndexedDB** terisolasi saat offline.
 - **Model Bisnis**: Gratis seluruh fitur Premium selama masa percobaan awal (**Early Access**), dan siap dialihkan ke model **Sekali Bayar Seumur Hidup (AMC Lifetime)** lewat satu konstanta di `src/lib/plan.ts`.
 
 ---
 
-## Cara Deploy ke Cloudflare (Sangat Mudah)
+## Mengaktifkan Database Cloud Lintas Perangkat (Cloudflare D1 Gratis)
 
-Proyek ini sudah dilengkapi `.node-version` (`22`), `public/_redirects`, `public/_headers`, dan `wrangler.jsonc` sehingga mendukung **Cloudflare Pages** maupun **Cloudflare Workers (Static Assets)** tanpa konfigurasi tambahan.
+Backend API Cloudflare Pages Functions sudah tersedia langsung di `functions/api/[[route]].ts` dan otomatis membuat tabel SQLite (`users`, `sessions`, `vaults`) saat pertama kali diakses.
 
-### Opsi A — Deploy Otomatis dari GitHub ke Cloudflare Pages (Direkomendasikan)
-1. Buka **Cloudflare Dashboard** → **Compute (Workers & Pages)** → klik **Create**.
-2. Pilih tab **Pages** → **Import an existing Git repository** (atau hubungkan GitHub `lexyth-kun/amc-finance`).
-3. Isi pengaturan *Build*:
-   - **Project name**: `amc-finance`
-   - **Production branch**: `main`
-   - **Build command**: `npm run build`
-   - **Build output directory**: `dist`
-4. Klik **Save and Deploy**. Setiap kali ada `git push` ke `main`, Cloudflare otomatis mem-build dan memperbarui website/PWA Anda.
-
-### Opsi B — Deploy ke Cloudflare Workers (Static Assets)
-1. Buka **Cloudflare Dashboard** → **Workers & Pages** → **Create** → **Import a repository**.
-2. Pilih repositori `amc-finance`:
-   - **Build command**: `npm run build`
-   - **Deploy command**: `npx wrangler deploy`
-3. `wrangler.jsonc` otomatis mengarahkan folder `./dist` dengan `not_found_handling: "single-page-application"`.
-
-### Opsi C — Upload Langsung (`dist` ZIP) tanpa Git
-Jika ingin langsung upload hasil build jadi:
-1. Pilih **Cloudflare Pages** → **Use direct upload**.
-2. Upload file `amc-finance-cloudflare-dist.zip` (tersedia di folder Google Drive **AMC_Financial_Tracker**) atau folder `dist/` hasil `npm run build`.
+1. Buka **Cloudflare Dashboard** → **Storage & Databases** → **D1 SQL Database** → klik **Create Database** → beri nama `amc-db`.
+2. Salin `database_id` (UUID) yang muncul, lalu tambahkan 4 baris berikut ke `wrangler.toml`:
+   ```toml
+   [[d1_databases]]
+   binding = "DB"
+   database_name = "amc-db"
+   database_id = "MASUKKAN-UUID-DATABASE-D1-ANDA"
+   ```
+3. Commit & push ke `main` — seluruh akun & sinkronisasi lintas HP/laptop langsung tersimpan di Cloudflare D1 SQLite Anda!
 
 ---
 
@@ -50,6 +42,6 @@ export const LIFETIME_PRICE_IDR = 149_000; // Sesuaikan harga sekali bayar seumu
 
 ```bash
 npm install
-npm run dev      # Menjalankan server development
+npm run dev      # Menjalankan server development + API database lokal (.data/amc-accounts-db.json)
 npm run build    # Build produksi + PWA Service Worker ke folder dist/
 ```

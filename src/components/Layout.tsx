@@ -4,6 +4,7 @@ import { Bell, CreditCard, LayoutGrid, PanelLeft, Plus, Settings as Gear, User, 
 import clsx from 'clsx';
 import { NAV } from '../lib/nav';
 import { useStore, useIsPremium } from '../lib/store';
+import { useAuthSync, useSyncEngine } from '../lib/sync';
 import { useUI } from '../lib/ui';
 import { EARLY_ACCESS, FREE_LIMITS, LIMIT_LABEL } from '../lib/plan';
 import { Logo } from './ui';
@@ -68,6 +69,19 @@ function Sidebar() {
   const setSettings = useStore((s) => s.setSettings);
   const premium = useIsPremium();
   const plan = useStore((s) => s.plan);
+  const user = useAuthSync((s) => s.user);
+  const syncStatus = useAuthSync((s) => s.status);
+  const syncDot =
+    syncStatus === 'synced'
+      ? 'bg-emerald-500'
+      : syncStatus === 'syncing' || syncStatus === 'pending'
+        ? 'bg-sky-400 animate-pulse'
+        : syncStatus === 'offline'
+          ? 'bg-amber-400'
+          : syncStatus === 'error'
+            ? 'bg-red-500'
+            : 'bg-slate-400';
+
   return (
     <aside className={clsx('fixed inset-y-3 left-3 z-30 hidden flex-col rounded-[22px] bg-surface shadow-[0_4px_24px_rgba(2,32,64,.08)] transition-all md:flex',
       collapsed ? 'w-[68px]' : 'w-[232px]')}>
@@ -93,14 +107,30 @@ function Sidebar() {
         ))}
       </nav>
       <div className={clsx('m-2.5 flex items-center gap-2 rounded-2xl bg-surface-2 p-2.5', collapsed && 'flex-col')}>
-        <Link to="/settings/account" className="flex flex-1 items-center gap-2.5">
-          <div className="grid h-8 w-8 place-items-center rounded-full bg-accent-soft text-accent-strong"><User size={15} /></div>
+        <Link to="/settings/account" className="flex min-w-0 flex-1 items-center gap-2.5">
+          <div className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent-soft font-bold text-xs text-accent-strong">
+            {user ? user.name.slice(0, 2).toUpperCase() : <User size={15} />}
+            {user && <span className={clsx('absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-surface-2', syncDot)} />}
+          </div>
           {!collapsed && (
-            <div className="leading-tight">
-              <div className="text-sm font-semibold">Akun</div>
-              <div className="text-xs text-muted">{plan.tier === 'lifetime' ? 'Lifetime' : EARLY_ACCESS ? 'Early Access' : 'Paket Free'}</div>
+            <div className="min-w-0 leading-tight">
+              <div className="truncate text-sm font-semibold">{user ? user.name : 'Masuk / Akun'}</div>
+              <div className="truncate text-xs text-muted">
+                {user
+                  ? syncStatus === 'syncing' || syncStatus === 'pending'
+                    ? 'Menyinkronkan...'
+                    : 'Tersinkronisasi'
+                  : plan.tier === 'lifetime'
+                    ? 'Lifetime'
+                    : EARLY_ACCESS
+                      ? 'Early Access'
+                      : 'Paket Free'}
+              </div>
             </div>
           )}
+        </Link>
+        <Link to="/settings/sync" className="text-muted hover:text-fg" title="Sinkronisasi">
+          <Bell size={16} className="hidden" />
         </Link>
         <Link to="/settings/notifications" className="text-muted hover:text-fg"><Bell size={16} /></Link>
         <Link to="/settings" className="text-muted hover:text-fg"><Gear size={16} /></Link>
@@ -167,6 +197,7 @@ function UpgradeModal() {
 
 export default function Layout() {
   useTheme();
+  useSyncEngine();
   const collapsed = useStore((s) => s.settings.sidebarCollapsed);
   return (
     <div className="min-h-screen">

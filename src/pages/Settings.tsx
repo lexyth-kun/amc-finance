@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, useParams } from 'react-router-dom';
 import {
-  Bell, BookOpen, Bot, Calendar, Cloud, Coins, CreditCard, Database, Download, Globe, HardDrive, Info, Palette, Plus, Shield, Sun, Moon, Monitor, Tag, Trash2, Upload, User, Users, type LucideIcon,
+  Bell, BookOpen, Bot, Calendar, CheckCircle2, Cloud, Coins, Copy, CreditCard, Database, Download, Globe, HardDrive, Info, LogIn, LogOut, Monitor, Moon, Palette, Plus, RefreshCw, Shield, Sun, Tag, Trash2, Upload, User, UserPlus, Users, type LucideIcon,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useStore } from '../lib/store';
+import { useAuthSync } from '../lib/sync';
 import { CURRENCIES, formatMoney, todayKey, useMoney } from '../lib/format';
 import { ALL_ROUTES } from '../lib/nav';
 import { EARLY_ACCESS } from '../lib/plan';
@@ -22,12 +23,12 @@ interface SectionDef {
 const SECTIONS: SectionDef[] = [
   { id: 'learn', label: 'Pelajari AMC', icon: BookOpen },
   { id: 'account', label: 'Akun', icon: User },
+  { id: 'sync', label: 'Sinkronisasi', icon: HardDrive },
   { id: 'sessions', label: 'Keamanan & Sesi', icon: Shield },
   { id: 'partner', label: 'Pasangan', icon: Users },
   { id: 'categories', label: 'Kategori', icon: Tag },
   { id: 'cards', label: 'Daftar Kartu', icon: CreditCard },
   { id: 'data', label: 'Data & Backup', icon: Database },
-  { id: 'sync', label: 'Sinkronisasi', icon: HardDrive },
   { id: 'prices', label: 'Harga Otomatis', icon: Coins },
   { id: 'mcp', label: 'AI & MCP', icon: Bot },
   { id: 'appearance', label: 'Tampilan', icon: Palette },
@@ -47,15 +48,40 @@ const FX_REF: Record<string, string> = {
   MYR: '1 MYR ≈ Rp3.560',
 };
 
+const DRIVER_LABEL: Record<string, string> = {
+  d1: 'Cloudflare D1 SQLite (Cloud)',
+  kv: 'Cloudflare KV (Cloud)',
+  'local-server': 'Database Server Akun',
+  indexeddb: 'Database Perangkat Terisolasi',
+  checking: 'Memeriksa database...',
+};
+
 export default function SettingsPage() {
   const { section } = useParams<{ section?: string }>();
   const active = section ?? 'appearance';
   const state = useStore();
   const { settings, setSettings, cards, bills, transactions, assets, goals, mortgages, installments, loans, categories, add, remove, plan } = state;
+  const auth = useAuthSync();
   const open = useUI((s) => s.open);
   const money = useMoney();
 
-  // Categories form state
+  // Auth form state
+  const [authTab, setAuthTab] = useState<'login' | 'register'>('register');
+  const [authName, setAuthName] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [keepLocalData, setKeepLocalData] = useState(true);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authToast, setAuthToast] = useState('');
+
+  // Partner & Custom endpoint state
+  const [partnerInput, setPartnerInput] = useState('');
+  const [partnerMsg, setPartnerMsg] = useState('');
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [endpointInput, setEndpointInput] = useState(auth.customApiUrl);
+  const [showD1Guide, setShowD1Guide] = useState(false);
+
+  // Categories & Data state
   const [catKind, setCatKind] = useState<'expense' | 'income'>('expense');
   const [newCatName, setNewCatName] = useState('');
   const [newCatIcon, setNewCatIcon] = useState('✨');
@@ -63,6 +89,12 @@ export default function SettingsPage() {
   const [copiedMcp, setCopiedMcp] = useState(false);
   const [importMsg, setImportMsg] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (active === 'sessions' && auth.user) {
+      void auth.fetchSessions();
+    }
+  }, [active, auth.user, auth.fetchSessions]);
 
   if (!SECTIONS.some((s) => s.id === active)) {
     return <Navigate to="/settings/appearance" replace />;
@@ -73,6 +105,31 @@ export default function SettingsPage() {
   const toggleDemo = (on: boolean) => {
     if (on) loadDemoData();
     else state.reset();
+  };
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthBusy(true);
+    setAuthToast('');
+    try {
+      if (authTab === 'register') {
+        await auth.register({
+          name: authName,
+          email: authEmail,
+          password: authPassword,
+          keepCurrentData: keepLocalData,
+        });
+        setAuthToast('Akun berhasil dibuat & data tersimpan di database akun Anda!');
+      } else {
+        await auth.login({ email: authEmail, password: authPassword });
+        setAuthToast('Berhasil masuk & data akun Anda telah disinkronkan!');
+      }
+      setAuthPassword('');
+    } catch {
+      // error is displayed from auth.error
+    } finally {
+      setAuthBusy(false);
+    }
   };
 
   const exportJson = () => {
@@ -186,6 +243,7 @@ export default function SettingsPage() {
 
   const rawStorage = typeof window !== 'undefined' ? localStorage.getItem('amc-data-v1') ?? '' : '';
   const storageBytes = new Blob([rawStorage]).size;
+  const totalItems = cards.length + transactions.length + bills.length + assets.length + goals.length + mortgages.length + installments.length + loans.length;
 
   return (
     <div>
@@ -215,6 +273,11 @@ export default function SettingsPage() {
                     DEMO
                   </span>
                 )}
+                {s.id === 'account' && auth.user && (
+                  <span className="ml-auto rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-positive">
+                    AKTIF
+                  </span>
+                )}
               </NavLink>
             ))}
           </nav>
@@ -227,7 +290,7 @@ export default function SettingsPage() {
               <div>
                 <h2 className="text-xl font-bold">Pelajari AMC</h2>
                 <p className="mt-1 text-sm text-muted">
-                  Lihat seluruh fitur AMC dalam sekejap menggunakan data contoh realistis (Kartu BCA/Mandiri, Anggaran, Tagihan, Saham BBCA, Kripto, Emas, & KPR).
+                  Lihat seluruh fitur AMC dalam sekejap menggunakan data contoh realistis (Kartu asli BCA/Mandiri/Amex/Jenius, Anggaran, Tagihan, Saham BBCA, Kripto, Emas, & KPR).
                 </p>
               </div>
               <div className="flex items-center justify-between rounded-2xl bg-surface-2 px-4 py-3.5">
@@ -239,66 +302,499 @@ export default function SettingsPage() {
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm">
                 <div className="rounded-2xl bg-accent-soft/60 p-4">
-                  <div className="font-bold text-accent-strong">1. Tanpa Login Bank</div>
-                  <p className="mt-1 text-xs text-muted">Data Anda tersimpan langsung di perangkat tanpa perlu menyerahkan password bank.</p>
+                  <div className="font-bold text-accent-strong">1. Database Per Akun</div>
+                  <p className="mt-1 text-xs text-muted">Buat akun AMC Anda untuk menyimpan database pribadi secara terisolasi dan menyinkronkannya kapan saja.</p>
                 </div>
                 <div className="rounded-2xl bg-accent-soft/60 p-4">
                   <div className="font-bold text-accent-strong">2. PWA Siap Install</div>
-                  <p className="mt-1 text-xs text-muted">Tambahkan AMC ke layar utama HP atau desktop untuk akses instan secara offline.</p>
+                  <p className="mt-1 text-xs text-muted">Tambahkan AMC ke layar utama HP atau desktop untuk akses instan secara offline maupun online.</p>
                 </div>
               </div>
             </div>
           )}
 
           {active === 'account' && (
-            <div className="card space-y-4 p-6">
-              <h2 className="text-xl font-bold">Akun & Paket</h2>
-              <p className="text-sm text-muted">
-                AMC berjalan 100% lokal tanpa wajib membuat akun. Buat cadangan kapan saja dari menu Data & Backup.
-              </p>
-              <div className="rounded-2xl bg-accent-soft p-4">
+            <div className="space-y-5">
+              <div className="card space-y-5 p-6">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-bold">Akun & Database Pribadi</h2>
+                    <p className="mt-1 text-sm text-muted">
+                      Setiap akun memiliki database terpisah yang tersimpan otomatis dan dapat dipulihkan saat Anda masuk kembali.
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-accent-soft px-3 py-1 text-xs font-bold text-accent-strong">
+                    {DRIVER_LABEL[auth.driver] ?? auth.driver}
+                  </span>
+                </div>
+
+                {authToast && (
+                  <div className="flex items-center gap-2 rounded-2xl bg-emerald-500/12 px-4 py-3 text-sm font-semibold text-positive">
+                    <CheckCircle2 size={16} /> {authToast}
+                  </div>
+                )}
+
+                {auth.user ? (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-surface-2 p-5">
+                      <div className="flex items-center gap-3.5">
+                        <div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary text-lg font-extrabold text-primary-fg shadow-sm">
+                          {auth.user.name.slice(0, 2).toUpperCase()}
+                        </div>
+                        <div>
+                          <div className="text-base font-extrabold">{auth.user.name}</div>
+                          <div className="text-xs text-muted">{auth.user.email}</div>
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-bold text-positive">
+                              Vault v{auth.vaultVersion} · Tersinkronisasi
+                            </span>
+                            {auth.user.isPartnerLinked && (
+                              <span className="rounded-full bg-accent-soft px-2 py-0.5 font-bold text-accent-strong">
+                                Database Bersama Pasangan
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void auth.syncNow()}
+                          disabled={auth.status === 'syncing'}
+                          className="btn-primary !py-2 text-sm"
+                        >
+                          <RefreshCw size={15} className={clsx(auth.status === 'syncing' && 'animate-spin')} />
+                          {auth.status === 'syncing' ? 'Menyinkronkan...' : 'Sinkronkan'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm('Keluar dari akun ini? Data akun Anda tetap aman di database dan layar perangkat ini akan dibersihkan.')) {
+                              void auth.logout(true);
+                              setAuthToast('');
+                            }
+                          }}
+                          className="btn-ghost !py-2 text-sm !text-danger"
+                        >
+                          <LogOut size={15} /> Keluar
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-sm">
+                      <div className="rounded-2xl bg-surface-2 p-3.5">
+                        <div className="text-xs text-muted">ID Vault Database</div>
+                        <div className="mt-0.5 truncate font-mono text-xs font-bold">{auth.user.sharedVaultId}</div>
+                      </div>
+                      <div className="rounded-2xl bg-surface-2 p-3.5">
+                        <div className="text-xs text-muted">Kode Pasangan Anda</div>
+                        <div className="mt-0.5 font-mono text-xs font-bold text-accent-strong">{auth.user.partnerCode}</div>
+                      </div>
+                      <div className="rounded-2xl bg-surface-2 p-3.5">
+                        <div className="text-xs text-muted">Sinkronisasi Terakhir</div>
+                        <div className="mt-0.5 text-xs font-semibold">
+                          {auth.lastSyncedAt ? new Date(auth.lastSyncedAt).toLocaleString('id-ID') : 'Baru saja'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <form onSubmit={handleAuthSubmit} className="space-y-4">
+                    <Segmented
+                      value={authTab}
+                      onChange={(v) => {
+                        setAuthTab(v);
+                        useAuthSync.setState({ error: null });
+                      }}
+                      options={[
+                        { value: 'register', label: 'Daftar Akun Baru' },
+                        { value: 'login', label: 'Masuk (Login)' },
+                      ]}
+                    />
+
+                    {auth.error && (
+                      <div className="rounded-2xl bg-red-500/12 px-4 py-2.5 text-sm font-medium text-danger">
+                        {auth.error}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {authTab === 'register' && (
+                        <div className="sm:col-span-2">
+                          <label className="mb-1 block text-xs font-semibold text-muted">Nama Lengkap</label>
+                          <input
+                            className="field"
+                            placeholder="Contoh: Budi Santoso"
+                            value={authName}
+                            onChange={(e) => setAuthName(e.target.value)}
+                            required
+                          />
+                        </div>
+                      )}
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-muted">Alamat Email</label>
+                        <input
+                          type="email"
+                          className="field"
+                          placeholder="nama@email.com"
+                          value={authEmail}
+                          onChange={(e) => setAuthEmail(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-muted">Password (min. 6 karakter)</label>
+                        <input
+                          type="password"
+                          className="field"
+                          placeholder="••••••••"
+                          minLength={6}
+                          value={authPassword}
+                          onChange={(e) => setAuthPassword(e.target.value)}
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    {authTab === 'register' && totalItems > 0 && (
+                      <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl bg-surface-2 px-4 py-3 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={keepLocalData}
+                          onChange={(e) => setKeepLocalData(e.target.checked)}
+                          className="h-4 w-4 accent-sky-500"
+                        />
+                        <span>
+                          Simpan <b>{totalItems} data</b> yang sedang terbuka di layar ini ke database akun baru saya
+                        </span>
+                      </label>
+                    )}
+
+                    <button type="submit" disabled={authBusy} className="btn-primary w-full justify-center !py-3">
+                      {authTab === 'register' ? <UserPlus size={16} /> : <LogIn size={16} />}
+                      {authBusy
+                        ? 'Memproses...'
+                        : authTab === 'register'
+                          ? 'Buat Akun & Simpan Database'
+                          : 'Masuk & Sinkronkan Data Akun'}
+                    </button>
+                  </form>
+                )}
+              </div>
+
+              {/* Package status card */}
+              <div className="card space-y-3 p-6">
                 <div className="text-xs font-semibold uppercase tracking-wider text-accent-strong">Status Paket Saat Ini</div>
-                <div className="mt-1 text-lg font-extrabold">
+                <div className="text-lg font-extrabold">
                   {plan.tier === 'lifetime'
                     ? 'AMC Lifetime (Aktif Selamanya)'
                     : EARLY_ACCESS
                       ? 'AMC Early Access (Semua Fitur Premium Gratis)'
                       : 'Paket Free'}
                 </div>
-                <p className="mt-1 text-xs text-muted">
+                <p className="text-xs text-muted">
                   {EARLY_ACCESS
-                    ? 'Selama masa percobaan awal AMC, seluruh fitur Premium terbuka gratis untuk semua orang. Ke depannya tersedia opsi bayar sekali seumur hidup.'
+                    ? 'Selama masa percobaan awal AMC, seluruh fitur Premium termasuk 64 Kartu Asli Bank Dunia & Sinkronisasi Database terbuka gratis untuk semua pengguna.'
                     : 'Upgrade ke Lifetime untuk membuka semua fitur tanpa langganan bulanan.'}
                 </p>
-                <Link to="/pricing" className="btn-primary mt-3">
-                  Lihat Detail Paket
+                <Link to="/pricing" className="btn-ghost !py-2 text-sm">
+                  Lihat Detail Paket →
                 </Link>
               </div>
             </div>
           )}
 
-          {active === 'sessions' && (
-            <div className="card space-y-3 p-6">
-              <h2 className="text-xl font-bold">Keamanan & Sesi</h2>
-              <p className="text-sm text-muted">
-                Data keuangan Anda disimpan secara lokal di browser perangkat ini dan tidak dikirim ke server pihak ketiga.
-              </p>
-              <div className="rounded-2xl bg-surface-2 p-4 text-sm">
-                <div className="font-semibold">Sesi Perangkat Ini · Aktif</div>
-                <div className="mt-0.5 text-xs text-muted">Penyimpanan lokal terisolasi (`amc-data-v1`)</div>
+          {active === 'sync' && (
+            <div className="card space-y-5 p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold">Sinkronisasi Database</h2>
+                  <p className="mt-1 text-sm text-muted">
+                    Setiap perubahan kartu, transaksi, anggaran, tagihan, dan aset otomatis disinkronkan ke database akun yang sedang aktif.
+                  </p>
+                </div>
+                <span
+                  className={clsx(
+                    'rounded-full px-3 py-1 text-xs font-bold',
+                    auth.user
+                      ? auth.status === 'error'
+                        ? 'bg-red-500/15 text-danger'
+                        : 'bg-emerald-500/15 text-positive'
+                      : 'bg-surface-2 text-muted',
+                  )}
+                >
+                  {!auth.user
+                    ? 'Belum Masuk Akun'
+                    : auth.status === 'syncing' || auth.status === 'pending'
+                      ? 'Menyinkronkan...'
+                      : auth.status === 'offline'
+                        ? 'Tersimpan Offline'
+                        : 'Tersinkronisasi Otomatis ✓'}
+                </span>
               </div>
+
+              {auth.user ? (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => void auth.syncNow()}
+                      disabled={auth.status === 'syncing'}
+                      className="btn-primary"
+                    >
+                      <RefreshCw size={16} className={clsx(auth.status === 'syncing' && 'animate-spin')} />
+                      Sinkronkan Sekarang
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void auth.pushNow()}
+                      disabled={auth.status === 'syncing'}
+                      className="btn-ghost"
+                    >
+                      <Upload size={15} /> Unggah Data ke Akun
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void auth.pullNow()}
+                      disabled={auth.status === 'syncing'}
+                      className="btn-ghost"
+                    >
+                      <Download size={15} /> Muat dari Database Akun
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div className="rounded-2xl bg-surface-2 p-3.5">
+                      <div className="text-xs text-muted">Akun Aktif</div>
+                      <div className="mt-0.5 truncate font-bold text-sm">{auth.user.name}</div>
+                    </div>
+                    <div className="rounded-2xl bg-surface-2 p-3.5">
+                      <div className="text-xs text-muted">Versi Vault</div>
+                      <div className="num mt-0.5 font-extrabold text-sm text-accent-strong">v{auth.vaultVersion}</div>
+                    </div>
+                    <div className="rounded-2xl bg-surface-2 p-3.5">
+                      <div className="text-xs text-muted">Total Objek</div>
+                      <div className="num mt-0.5 font-extrabold text-sm">{totalItems} item</div>
+                    </div>
+                    <div className="rounded-2xl bg-surface-2 p-3.5">
+                      <div className="text-xs text-muted">Ukuran Snapshot</div>
+                      <div className="num mt-0.5 font-extrabold text-sm">{(storageBytes / 1024).toFixed(1)} KB</div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-accent-soft/70 p-4">
+                  <div>
+                    <div className="font-bold text-accent-strong">Aktifkan Sinkronisasi Akun</div>
+                    <div className="text-xs text-muted">
+                      Saat ini data ({(storageBytes / 1024).toFixed(1)} KB) hanya tersimpan di browser ini. Masuk atau buat akun untuk menyimpan per akun.
+                    </div>
+                  </div>
+                  <Link to="/settings/account" className="btn-primary !py-2 text-sm">
+                    Buat / Masuk Akun
+                  </Link>
+                </div>
+              )}
+
+              <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-4">
+                <Cloud size={20} className="shrink-0 text-accent" />
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-sm">Engine Penyimpanan: {DRIVER_LABEL[auth.driver] ?? auth.driver}</div>
+                  <div className="text-xs text-muted">
+                    {auth.cloudConfigured
+                      ? 'Terhubung langsung ke endpoint API `/api/sync` untuk sinkronisasi akun lintas perangkat.'
+                      : 'Database multi-akun terenkripsi aktif di perangkat ini. Hubungkan Cloudflare D1 (`DB`) untuk sinkronisasi cloud lintas HP & laptop.'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowD1Guide((s) => !s)}
+                  className="text-xs font-bold text-accent-strong hover:underline"
+                >
+                  {showD1Guide ? 'Tutup' : 'Konfigurasi Cloud'}
+                </button>
+              </div>
+
+              {showD1Guide && (
+                <div className="space-y-3 rounded-2xl border border-line bg-surface-2/60 p-4 text-xs">
+                  <div className="font-bold text-sm text-fg">Koneksi Cloudflare D1 / Custom Sync Server</div>
+                  <p className="text-muted">
+                    Backend Cloudflare Pages Functions (`functions/api/[[route]].ts`) sudah tertanam otomatis di repo ini. Untuk mengaktifkan database SQLite lintas perangkat gratis di Cloudflare D1:
+                  </p>
+                  <ol className="list-decimal space-y-1 pl-4 text-muted">
+                    <li>Buka Cloudflare Dashboard → <b>Storage & Databases → D1 SQL Database → Create</b> (`amc-db`).</li>
+                    <li>Salin `database_id` ke `wrangler.toml` (tabel `users`, `sessions`, & `vaults` dibuat otomatis saat pertama diakses!).</li>
+                  </ol>
+                  <div className="pt-1">
+                    <label className="mb-1 block font-semibold text-muted">URL Server Sinkronisasi Kustom (Opsional — kosongkan untuk domain ini)</label>
+                    <div className="flex gap-2">
+                      <input
+                        className="field !py-2 text-xs"
+                        placeholder="https://amc-finance-57x.pages.dev"
+                        value={endpointInput}
+                        onChange={(e) => setEndpointInput(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void auth.setCustomApiUrl(endpointInput)}
+                        className="btn-primary !py-2 text-xs"
+                      >
+                        Simpan
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {active === 'sessions' && (
+            <div className="card space-y-4 p-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-xl font-bold">Keamanan & Sesi Perangkat</h2>
+                  <p className="mt-1 text-sm text-muted">
+                    Kelola perangkat yang sedang masuk ke database akun AMC Anda. Password di-hash menggunakan PBKDF2-SHA256.
+                  </p>
+                </div>
+                {auth.user && (
+                  <button type="button" onClick={() => void auth.fetchSessions()} className="btn-ghost !py-1.5 text-xs">
+                    <RefreshCw size={13} /> Segarkan
+                  </button>
+                )}
+              </div>
+
+              {!auth.user ? (
+                <div className="rounded-2xl bg-surface-2 p-4 text-sm">
+                  <div className="font-semibold">Sesi Lokal Tanpa Akun · Aktif</div>
+                  <div className="mt-0.5 text-xs text-muted">
+                    Masuk ke <Link to="/settings/account" className="font-semibold text-accent-strong underline">Akun</Link> untuk memantau sesi login di berbagai perangkat.
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {auth.sessions.map((s) => (
+                    <div key={s.id} className="flex items-center justify-between gap-3 rounded-2xl bg-surface-2 p-4 text-sm">
+                      <div>
+                        <div className="flex items-center gap-2 font-semibold">
+                          <span>{s.deviceName}</span>
+                          {s.current && (
+                            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-positive">
+                              Perangkat Ini
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 text-xs text-muted">
+                          Aktif terakhir: {new Date(s.lastSeenAt).toLocaleString('id-ID')}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void auth.revokeSession(s.id)}
+                        className="text-xs font-bold text-danger hover:underline"
+                      >
+                        {s.current ? 'Keluar' : 'Cabut Akses'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
           {active === 'partner' && (
-            <div className="card space-y-4 p-6">
-              <h2 className="text-xl font-bold">Berbagi dengan Pasangan</h2>
-              <p className="text-sm text-muted">
-                Kelola kartu bersama, tagihan rumah tangga, dan kekayaan bersih berdua. Selama mode lokal, Anda dapat mengekspor snapshot bersama untuk diimpor di perangkat pasangan.
-              </p>
-              <button className="btn-primary" onClick={exportJson}>
-                <Download size={16} /> Bagikan Snapshot Data (.json)
-              </button>
+            <div className="card space-y-5 p-6">
+              <div>
+                <h2 className="text-xl font-bold">Sinkronisasi Bersama Pasangan</h2>
+                <p className="mt-1 text-sm text-muted">
+                  Hubungkan akun pasangan Anda menggunakan Kode Pasangan agar kartu rumah tangga, tagihan, anggaran, dan kekayaan bersih tersinkronisasi ke satu database bersama.
+                </p>
+              </div>
+
+              {auth.user ? (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-accent-soft p-4">
+                    <div>
+                      <div className="text-xs font-semibold uppercase tracking-wider text-accent-strong">Kode Pasangan Akun Anda</div>
+                      <div className="mt-0.5 font-mono text-xl font-black tracking-wider text-fg">{auth.user.partnerCode}</div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-primary !py-2 text-sm"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(auth.user?.partnerCode ?? '');
+                        setCopiedCode(true);
+                        setTimeout(() => setCopiedCode(false), 2000);
+                      }}
+                    >
+                      <Copy size={14} /> {copiedCode ? 'Tersalin ✓' : 'Salin Kode'}
+                    </button>
+                  </div>
+
+                  {auth.user.isPartnerLinked ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-emerald-500/12 p-4">
+                      <div>
+                        <div className="font-bold text-positive">Terhubung ke Database Bersama Pasangan</div>
+                        <div className="text-xs text-muted">Vault ID: {auth.user.sharedVaultId}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await auth.leavePartner();
+                          setPartnerMsg('Kembali ke database pribadi Anda.');
+                        }}
+                        className="btn-ghost !py-2 text-xs !text-danger"
+                      >
+                        Lepas Tautan Pasangan
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        className="field flex-1 font-mono uppercase"
+                        placeholder="Masukkan Kode Pasangan (mis. AMC-8K4P2X)"
+                        value={partnerInput}
+                        onChange={(e) => setPartnerInput(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        onClick={async () => {
+                          setPartnerMsg('');
+                          try {
+                            const pName = await auth.joinPartner(partnerInput);
+                            setPartnerInput('');
+                            setPartnerMsg(`Berhasil terhubung ke database bersama ${pName}!`);
+                          } catch (err) {
+                            setPartnerMsg(err instanceof Error ? err.message : 'Gagal menghubungkan.');
+                          }
+                        }}
+                      >
+                        Hubungkan
+                      </button>
+                    </div>
+                  )}
+
+                  {partnerMsg && (
+                    <div className="rounded-2xl bg-surface-2 px-4 py-2.5 text-xs font-semibold text-accent-strong">
+                      {partnerMsg}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-2xl bg-surface-2 p-4 text-sm">
+                  <p className="text-muted">
+                    Buat atau masuk ke <Link to="/settings/account" className="font-bold text-accent-strong underline">Akun AMC</Link> terlebih dahulu untuk mendapatkan Kode Pasangan, atau bagikan snapshot JSON manual di bawah ini.
+                  </p>
+                </div>
+              )}
+
+              <div className="border-t border-line pt-4">
+                <button className="btn-ghost text-sm" onClick={exportJson}>
+                  <Download size={16} /> Ekspor Snapshot Data (.json)
+                </button>
+              </div>
             </div>
           )}
 
@@ -452,27 +948,12 @@ export default function SettingsPage() {
               <div className="border-t border-line pt-4">
                 <button
                   onClick={() => {
-                    if (window.confirm('Hapus seluruh data lokal AMC dan mulai dari kosong?')) state.reset();
+                    if (window.confirm('Hapus seluruh data workspace saat ini dan mulai dari kosong?')) state.reset();
                   }}
                   className="inline-flex items-center gap-1.5 text-sm font-semibold text-danger hover:underline"
                 >
-                  <Trash2 size={15} /> Hapus Semua Data Lokal
+                  <Trash2 size={15} /> Hapus Data Workspace Saat Ini
                 </button>
-              </div>
-            </div>
-          )}
-
-          {active === 'sync' && (
-            <div className="card space-y-4 p-6">
-              <h2 className="text-xl font-bold">Sinkronisasi</h2>
-              <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-4">
-                <Cloud size={20} className="text-accent" />
-                <div>
-                  <div className="font-semibold">Penyimpanan Browser Lokal</div>
-                  <div className="num text-xs text-muted">
-                    {(storageBytes / 1024).toFixed(2)} KB ({storageBytes.toLocaleString('id-ID')} B) tersimpan instan secara offline
-                  </div>
-                </div>
               </div>
             </div>
           )}
@@ -697,8 +1178,8 @@ export default function SettingsPage() {
               </p>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-xs text-muted">
                 <div className="rounded-2xl bg-surface-2 p-3.5">
-                  <b className="text-fg">Privasi Penuh</b>
-                  <p className="mt-0.5">Tanpa koneksi login bank, tanpa iklan, tanpa penjualan data pribadi.</p>
+                  <b className="text-fg">Database Per Akun & Offline-First</b>
+                  <p className="mt-0.5">Tanpa koneksi login rekening bank, data per akun terisolasi aman dan siap disinkronkan.</p>
                 </div>
                 <div className="rounded-2xl bg-surface-2 p-3.5">
                   <b className="text-fg">Model Jujur</b>

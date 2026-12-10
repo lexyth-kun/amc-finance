@@ -336,23 +336,27 @@ function CardForm() {
                 </button>
               ))}
             </div>
-            <div className="grid max-h-64 grid-cols-2 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-3">
+            <div className="grid max-h-72 grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3">
               {filteredDesigns.map((d) => (
-                <CardVisual
-                  key={d.id}
-                  small
-                  active={f.designId === d.id}
-                  onClick={() => applyWorldDesign(d)}
-                  card={{
-                    bank: d.bank,
-                    name: d.name,
-                    type: d.defaultType,
-                    last4: f.last4 || '4242',
-                    color: 'sky',
-                    designId: d.id,
-                    network: d.network,
-                  }}
-                />
+                <div key={d.id} className="space-y-1">
+                  <CardVisual
+                    small
+                    active={f.designId === d.id}
+                    onClick={() => applyWorldDesign(d)}
+                    card={{
+                      bank: d.bank,
+                      name: d.name,
+                      type: d.defaultType,
+                      last4: '',
+                      color: 'sky',
+                      designId: d.id,
+                      network: d.network,
+                    }}
+                  />
+                  <div className="truncate px-0.5 text-[11px] font-semibold text-fg/85" title={`${d.bank} — ${d.name}`}>
+                    {d.name}
+                  </div>
+                </div>
               ))}
             </div>
           </div>
