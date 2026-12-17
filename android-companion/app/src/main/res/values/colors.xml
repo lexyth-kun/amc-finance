@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sky">#38BDF8</color>
+    <color name="on_sky">#04273D</color>
+    <color name="bg">#F1F8FD</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="line">#D5E8F4</color>
+    <color name="text">#0B1B2B</color>
+    <color name="muted">#4C6478</color>
+    <color name="accent">#0369A1</color>
+    <color name="ok">#146C37</color>
+    <color name="bad">#C8202E</color>
+    <color name="warn">#9A4A07</color>
+</resources>

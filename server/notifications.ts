@@ -1,7 +1,7 @@
 /**
  * Endpoint Auto-Catat Notifikasi.
  *
- * HP (HMAC):   POST /api/v1/ingest/notification, POST /api/v1/ingest/heartbeat
+ * HP (HMAC):   POST /api/v1/ingest/notification, /heartbeat, /rule
  * Web (sesi):  /api/v1/notifications/*
  */
 import { isValidPackageName, providerByKey } from '../src/lib/notif/providers.ts';
@@ -10,7 +10,7 @@ import type { EventStatus } from '../src/lib/notif/engine.ts';
 import { ApiError, hitThrottle, hmacVerify, json, parseJson, randomHex, readJson, type D1Database } from './http.ts';
 import {
   acceptTransfer, declineTransfer, dismissEvent, getEvent, ingestNotification, loadRules, postEvent, ruleForPackage, splitTransfer,
-  type EventRow, type Owner, type PostOverrides,
+  type EventRow, type Owner, type PostOverrides, type ResolvedRule,
 } from './ingest.ts';
 
 const REPLAY_WINDOW_MS = 5 * 60_000;
@@ -18,6 +18,7 @@ const MAX_BODY = 16 * 1024;
 /** Antrean offline HP boleh menyusul sampai 7 hari. */
 const MAX_AGE_MS = 7 * 24 * 3600_000;
 const MAX_PER_MINUTE = 240;
+const MAX_RULES = 60;
 /** HP dianggap online bila detak terakhir kurang dari 40 menit (WorkManager minimal 15 menit). */
 export const ONLINE_WINDOW_MS = 40 * 60_000;
 
@@ -60,6 +61,21 @@ async function authenticateDevice(request: Request, db: D1Database, raw: string,
   return { device, owner: { userId: device.user_id, vaultId: user.shared_vault_id } };
 }
 
+/** Simpan aturan. `packages` hanya berisi paket tambahan; paket bawaan sudah ada di kode. */
+async function saveRule(db: D1Database, userId: string, r: ResolvedRule, now: number) {
+  await db
+    .prepare(
+      `INSERT INTO notification_rules (user_id, provider_key, display_name, package_names_json, enabled, mode, default_account_id, default_category_id, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id, provider_key) DO UPDATE SET
+         display_name = excluded.display_name, package_names_json = excluded.package_names_json, enabled = excluded.enabled,
+         mode = excluded.mode, default_account_id = excluded.default_account_id, default_category_id = excluded.default_category_id,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(userId, r.providerKey, r.displayName, JSON.stringify(r.packages), r.enabled ? 1 : 0, r.mode, r.accountId, r.categoryId, now)
+    .run();
+}
+
 async function deviceConfig(db: D1Database, userId: string) {
   const rules = await loadRules(db, userId);
   return rules.map((r) => ({ key: r.providerKey, name: r.displayName, packages: r.packages, enabled: r.enabled }));
@@ -90,6 +106,33 @@ export async function handleIngest(request: Request, db: D1Database, path: strin
       .bind(device.user_id, now - 30 * 24 * 3600_000)
       .run();
     return json({ ok: true, server_time: now, label: device.label, providers: await deviceConfig(db, device.user_id) });
+  }
+
+  // Checklist aplikasi di HP: nyalakan / matikan aplikasi, atau tambahkan aplikasi terpasang yang belum ada di daftar.
+  if (path === '/api/v1/ingest/rule') {
+    const rules = await loadRules(db, device.user_id);
+    const packageName = str(body.package_name, 120).trim();
+    const enabled = body.enabled !== false;
+    let rule = rules.find((r) => r.providerKey === body.provider_key);
+    if (!rule) {
+      if (!isValidPackageName(packageName)) throw new ApiError(400, 'BAD_PACKAGE', 'package_name tidak valid.');
+      rule = ruleForPackage(rules, packageName);
+    }
+    if (rule) {
+      const builtin = providerByKey(rule.providerKey);
+      await saveRule(db, device.user_id, { ...rule, packages: rule.packages.filter((x) => !builtin?.packages.includes(x)), enabled }, now);
+    } else {
+      if (rules.length >= MAX_RULES) throw new ApiError(400, 'TOO_MANY_RULES', 'Daftar aplikasi sudah penuh. Hapus yang tidak dipakai dari web.');
+      await saveRule(
+        db, device.user_id,
+        {
+          providerKey: `custom-${packageName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32)}`, displayName: str(body.display_name, 60).trim() || packageName,
+          packages: [packageName], enabled, mode: 'review_first', accountId: null, categoryId: null,
+        },
+        now,
+      );
+    }
+    return json({ ok: true, providers: await deviceConfig(db, device.user_id) });
   }
 
   if (path === '/api/v1/ingest/notification') {
@@ -237,20 +280,17 @@ export async function handleNotifications(request: Request, db: D1Database, path
     if (packages.length > 12) throw new ApiError(400, 'TOO_MANY_PACKAGES', 'Maksimal 12 package ID per aplikasi.');
     const custom = packages.filter((x) => !builtin?.packages.includes(x));
     if (!builtin && custom.length === 0) throw new ApiError(400, 'NEED_PACKAGE', 'Isi package ID aplikasinya.');
-    await db
-      .prepare(
-        `INSERT INTO notification_rules (user_id, provider_key, display_name, package_names_json, enabled, mode, default_account_id, default_category_id, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(user_id, provider_key) DO UPDATE SET
-           display_name = excluded.display_name, package_names_json = excluded.package_names_json, enabled = excluded.enabled,
-           mode = excluded.mode, default_account_id = excluded.default_account_id, default_category_id = excluded.default_category_id,
-           updated_at = excluded.updated_at`,
-      )
-      .bind(
-        owner.userId, id, str(body.displayName, 60).trim() || builtin?.name || id, JSON.stringify(custom), body.enabled === false ? 0 : 1,
-        builtin && body.mode !== 'review_first' ? 'auto_post' : 'review_first', body.accountId || null, body.categoryId || null, now,
-      )
-      .run();
+    const existing = await loadRules(db, owner.userId);
+    if (!existing.some((r) => r.providerKey === id) && existing.length >= MAX_RULES) throw new ApiError(400, 'TOO_MANY_RULES', `Maksimal ${MAX_RULES} aplikasi.`);
+    await saveRule(
+      db, owner.userId,
+      {
+        providerKey: id, displayName: str(body.displayName, 60).trim() || builtin?.name || id, packages: custom, enabled: body.enabled !== false,
+        mode: builtin && body.mode !== 'review_first' ? 'auto_post' : 'review_first',
+        accountId: str(body.accountId, 80) || null, categoryId: str(body.categoryId, 80) || null,
+      },
+      now,
+    );
     return json({ ok: true, rules: await loadRules(db, owner.userId) });
   }
   if (area === 'rules' && id && method === 'DELETE') {

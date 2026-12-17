@@ -261,3 +261,26 @@ describe('heartbeat, uji coba, dan simulator', () => {
     expect(await ledger()).toHaveLength(1);
   });
 });
+
+describe('checklist aplikasi dari HP', () => {
+  const rule = (env: TestEnv, phone: Phone, extra: object) => notify(env, phone, 'x.y', '', { path: '/api/v1/ingest/rule', extra });
+  it('mematikan bank bawaan langsung berlaku untuk notifikasi berikutnya', async () => {
+    const env: TestEnv = { DB: createTestDb(), INVITE_CODE: 'i' };
+    const { token } = await registerUser(env);
+    const phone = await pairPhone(env, token);
+    const off = await rule(env, phone, { provider_key: 'gopay', enabled: false });
+    expect(off.json.providers.find((p: { key: string }) => p.key === 'gopay')).toMatchObject({ enabled: false });
+    expect((await notify(env, phone, 'com.gojek.gopay', 'Pembayaran Rp25.000 berhasil')).json.stored).toBe(false);
+    await rule(env, phone, { provider_key: 'gopay', enabled: true });
+    expect((await notify(env, phone, 'com.gojek.gopay', 'Pembayaran Rp25.000 berhasil')).json.status).toBe('auto_posted');
+  });
+  it('aplikasi tambahan dari HP selalu masuk review, tidak pernah tercatat otomatis', async () => {
+    const env: TestEnv = { DB: createTestDb(), INVITE_CODE: 'i' };
+    const { token } = await registerUser(env);
+    const phone = await pairPhone(env, token);
+    const r = await rule(env, phone, { package_name: 'id.bni.wondr', display_name: 'wondr by BNI' });
+    expect(r.json.providers.at(-1)).toMatchObject({ key: 'custom-id-bni-wondr', name: 'wondr by BNI', packages: ['id.bni.wondr'], enabled: true });
+    expect((await notify(env, phone, 'id.bni.wondr', 'Transfer Rp50.000 ke Budi berhasil')).json.status).toBe('needs_review');
+    expect((await rule(env, phone, { package_name: 'bukan paket' })).status).toBe(400);
+  });
+});
