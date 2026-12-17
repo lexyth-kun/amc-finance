@@ -29,6 +29,7 @@ export interface Card {
 }
 
 export type TxType = 'expense' | 'income';
+export type TxSource = 'manual' | 'chat' | 'scan' | 'auto' | 'import';
 export type Repeat = 'never' | 'weekly' | 'monthly' | 'yearly';
 
 export interface Transaction {
@@ -46,6 +47,16 @@ export interface Transaction {
   reimbursed: number;
   tags: string[];
   createdAt: string;
+  /** Dari mana transaksi ini dicatat. Data lama tidak punya kolom ini (lihat `txSource`). */
+  source?: TxSource;
+  /** Kunci bank / e-wallet asal, khusus transaksi Auto-Catat. */
+  provider?: string;
+  /**
+   * Pindah saldo antar dompet = dua sisi (`out` + `in`) ber-`exclude`, ditambah `fee` bila ada biaya admin.
+   * Saldo kedua dompet berubah, tetapi total bulanan hanya menghitung biayanya.
+   */
+  transferId?: string;
+  transferRole?: 'out' | 'in' | 'fee';
 }
 
 export interface Category {
@@ -156,6 +167,8 @@ export interface Settings {
   sidebarCollapsed: boolean;
   hideAmounts: boolean;
   overviewTiles: string[];
+  /** Banner Early Access sudah ditutup pengguna. */
+  promoBannerHidden?: boolean;
 }
 
 export type PlanTier = 'free' | 'lifetime';

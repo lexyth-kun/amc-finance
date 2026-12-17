@@ -177,8 +177,8 @@ export function PortfolioPage() {
               onClick={() => open('asset', h.id)}
               className="card flex items-center justify-between p-5 text-left hover:shadow-md"
             >
-              <div>
-                <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2">
                   <span className="text-lg">{cat?.icon ?? '📈'}</span>
                   <span className="font-bold">{h.name}</span>
                   {h.ticker && (
@@ -191,7 +191,7 @@ export function PortfolioPage() {
                   {h.quantity ? `${h.quantity} unit · ` : ''}Modal {money(cost)}
                 </div>
               </div>
-              <div className="text-right">
+              <div className="shrink-0 text-right">
                 <div className="num font-extrabold">{money(h.value)}</div>
                 <div className={clsx('num text-xs font-semibold', gain >= 0 ? 'text-success' : 'text-danger')}>
                   {money(gain, { sign: true })} ({gain >= 0 ? '+' : ''}{pct}%)

@@ -1,15 +1,33 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, EyeOff, Lock, SlidersHorizontal, Sparkles, ArrowUpRight } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, BellRing, ChevronRight, Eye, EyeOff, Lock, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { useStore, useIsPremium, cardUsed, cardBalance, isCreditLike, netWorth, type TileId } from '../lib/store';
 import { daysInMonth, monthKey, monthLabel, pad, useMoney } from '../lib/format';
 import { useUI } from '../lib/ui';
+import { useAutoNotif } from '../lib/autoNotif';
+import { NAV } from '../lib/nav';
+import { byNewest, onBrand, walletBrand } from '../lib/wallets';
+import { TxRow } from '../components/TxRow';
+import { SvgChatSpark, SvgPlusCircle, SvgScanReceipt } from '../components/icons';
+import type { Card } from '../lib/types';
 import { EARLY_ACCESS } from '../lib/plan';
 import { loadDemoData } from '../lib/demo';
 import { AddMenu } from '../components/Layout';
 import { AreaChart } from '../components/charts';
-import { MonthSwitcher, PageHeader, PillBtn, PillGroup, Progress } from '../components/ui';
+import { MonthSwitcher, PageHeader, Progress } from '../components/ui';
 import { SECTION_LABELS, TILE_META, type TileSection } from './overviewTiles';
+
+const WALLET_KIND = { bank: 'Bank', ewallet: 'E-wallet', cash: 'Tunai', credit: 'Tagihan' } as const;
+
+/** Dompet yang paling sering dipakai, untuk pengguna yang belum punya satu pun. */
+const WALLET_PRESETS: { name: string; type: Card['type'] }[] = [
+  { name: 'Tunai', type: 'cash' }, { name: 'GoPay', type: 'debit' }, { name: 'BCA', type: 'debit' }, { name: 'SeaBank', type: 'debit' },
+  { name: 'Bank Jago', type: 'debit' }, { name: 'BRI', type: 'debit' }, { name: 'Mandiri', type: 'debit' }, { name: 'OVO', type: 'debit' },
+  { name: 'ShopeePay', type: 'debit' }, { name: 'DANA', type: 'debit' }, { name: 'Superbank', type: 'debit' }, { name: 'Qita', type: 'debit' },
+];
+
+const MODULE_PATHS = ['/budget', '/bills', '/installments', '/mortgage', '/bills/receivables', '/forecast', '/portfolio', '/goals'];
+const MODULES = MODULE_PATHS.map((to) => NAV.flatMap((g) => g.items).find((i) => i.to === to)!);
 
 export default function Overview() {
   const [month, setMonth] = useState(() => monthKey(new Date()));
@@ -18,6 +36,7 @@ export default function Overview() {
   const premium = useIsPremium();
   const open = useUI((s) => s.open);
   const money = useMoney();
+  const reviewCount = useAutoNotif((s) => s.reviewCount);
 
   const monthTxs = transactions.filter((t) => t.date.startsWith(month) && !t.pending && !t.exclude);
   const spent = monthTxs.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount + (t.adminFee || 0) - (t.reimbursed || 0), 0);
@@ -293,94 +312,198 @@ export default function Overview() {
   const sections: TileSection[] = ['month', 'upcoming', 'money'];
   let renderedUpgradeBanner = false;
 
+  const recent = [...transactions].sort(byNewest).slice(0, 6);
+  const net = income - spent;
+  const wallets = [...cards].sort((a, b) => Number(isCreditLike(a)) - Number(isCreditLike(b)));
+  const actionCls = 'flex min-w-0 flex-col items-center gap-1.5 rounded-xl py-1';
+  const actionIcon = 'grid h-12 w-12 place-items-center rounded-2xl bg-accent-soft text-accent-strong';
+
   return (
     <div>
       <PageHeader title="Ringkasan">
-        <MonthSwitcher value={month} onChange={setMonth} />
-        <PillGroup>
-          <PillBtn title="Ubah Ringkasan" onClick={() => open('editOverview')}>
-            <SlidersHorizontal size={16} />
-          </PillBtn>
-        </PillGroup>
+        <button type="button" className="icon-btn" aria-label="Atur tampilan ringkasan" onClick={() => open('editOverview')}>
+          <SlidersHorizontal size={17} />
+        </button>
         <AddMenu />
       </PageHeader>
 
-      {EARLY_ACCESS && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-accent-soft px-4 py-2.5 text-sm">
-          <div className="flex items-center gap-2">
-            <Sparkles size={16} className="text-accent-strong" />
-            <span>
-              <b className="text-accent-strong">AMC Early Access:</b> Seluruh fitur Premium terbuka gratis selama masa percobaan awal.
-            </span>
-          </div>
-          <div className="flex items-center gap-3">
-            {isEmpty && (
-              <button onClick={loadDemoData} className="font-semibold text-accent-strong underline underline-offset-2">
-                Muat Contoh Data
-              </button>
-            )}
-            <Link to="/pricing" className="font-semibold text-accent-strong hover:opacity-80">
-              Info Lifetime →
-            </Link>
-          </div>
+      {EARLY_ACCESS && !settings.promoBannerHidden && (
+        <div className="mb-3 flex items-center gap-2 rounded-xl bg-accent-soft py-1 pl-3.5 pr-1 text-[13px]">
+          <p className="min-w-0 flex-1 leading-snug">
+            Semua fitur Premium gratis selama Early Access.{' '}
+            <Link to="/pricing" className="whitespace-nowrap font-semibold text-accent-strong underline underline-offset-2">Info Lifetime</Link>
+          </p>
+          <button type="button" aria-label="Tutup info Early Access" onClick={() => setSettings({ promoBannerHidden: true })} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted hover:text-fg">
+            <X size={16} />
+          </button>
         </div>
       )}
 
-      {/* Hero Summary Card (links to /spending/statistics just like Worthful) */}
-      <div className="card mb-6 p-6 transition hover:shadow-md">
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-medium text-muted">Terpakai · {monthLabel(month)}</span>
-          <div className="flex items-center gap-1.5">
+      {/* Saldo & arus kas */}
+      <section aria-label="Ringkasan saldo dan arus kas" className="card mb-4 overflow-hidden">
+        <div className="bg-[#38bdf8] px-4 pb-4 pt-3 text-[#04273d]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[13.5px] font-semibold">Total saldo dompet</span>
             <button
+              type="button"
               onClick={() => setSettings({ hideAmounts: !settings.hideAmounts })}
-              className="grid h-8 w-8 place-items-center rounded-full bg-surface-2 text-muted hover:text-fg"
-              title="Sembunyikan nominal"
+              aria-label={settings.hideAmounts ? 'Tampilkan nominal' : 'Sembunyikan nominal'}
+              aria-pressed={settings.hideAmounts}
+              className="-mr-2 grid h-10 w-10 place-items-center rounded-full hover:bg-white/25"
             >
-              {settings.hideAmounts ? <EyeOff size={15} /> : <Eye size={15} />}
+              {settings.hideAmounts ? <EyeOff size={19} /> : <Eye size={19} />}
             </button>
-            <Link
-              to="/spending/statistics"
-              className="grid h-8 w-8 place-items-center rounded-full bg-surface-2 text-muted hover:text-fg"
-              title="Buka Statistik"
-            >
-              <ArrowUpRight size={16} />
-            </Link>
           </div>
+          <div className="num break-words text-[32px] font-bold leading-tight" data-testid="total-balance">{money(liquidCashTotal)}</div>
         </div>
-
-        <Link to="/spending/statistics" className="mt-1 block">
-          <div className="num text-4xl font-extrabold tracking-tight sm:text-5xl">{money(spent)}</div>
-          <div className="num mt-2 text-sm text-muted">
-            <span className={settings.colorCode ? 'font-medium text-success' : ''}>{money(income)} masuk</span>
-            {' · '}
-            <span className={settings.colorCode ? 'font-medium text-danger' : ''}>{money(spent)} keluar</span>
+        <div className="px-4 pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[13.5px] font-semibold text-muted">Arus kas bulan ini</h2>
+            <MonthSwitcher value={month} onChange={setMonth} />
           </div>
+          <Link to="/spending/statistics" className="mt-2 grid grid-cols-2 divide-x divide-line">
+            <div className="min-w-0 pr-3">
+              <div className="flex items-center gap-1 text-[12.5px] text-muted"><ArrowDownLeft size={14} className="text-success" /> Pemasukan</div>
+              <div className="num truncate text-[17px] font-bold text-success">{money(income)}</div>
+            </div>
+            <div className="min-w-0 pl-3">
+              <div className="flex items-center gap-1 text-[12.5px] text-muted"><ArrowUpRight size={14} className="text-danger" /> Pengeluaran</div>
+              <div className="num truncate text-[17px] font-bold text-danger">{money(spent)}</div>
+            </div>
+          </Link>
+          <p className="num mt-2 text-[12.5px] text-muted">
+            {net >= 0 ? 'Sisa' : 'Lebih besar pengeluaran'} <b className={net >= 0 ? 'text-success' : 'text-danger'}>{money(Math.abs(net))}</b>
+            {budgetLimit > 0 && <> · aman belanja <b className="text-fg">{money(safePerDay)}</b>/hari</>}
+          </p>
+        </div>
+        <div className="mt-3 grid grid-cols-4 gap-1 border-t border-line px-2 py-3">
+          <button type="button" onClick={() => open('quick')} className={actionCls}>
+            <span className={actionIcon}><SvgPlusCircle size={22} /></span>
+            <span className="text-center text-[12px] font-semibold leading-tight">Catat Manual</span>
+          </button>
+          <Link to="/chat" className={actionCls}>
+            <span className={actionIcon}><SvgChatSpark size={22} /></span>
+            <span className="text-center text-[12px] font-semibold leading-tight">Chat Catat</span>
+          </Link>
+          <Link to="/scan" className={actionCls}>
+            <span className={actionIcon}><SvgScanReceipt size={22} /></span>
+            <span className="text-center text-[12px] font-semibold leading-tight">Scan Struk</span>
+          </Link>
+          <Link to="/auto-notif" className={actionCls}>
+            <span className={`${actionIcon} relative`}>
+              <BellRing size={21} />
+              {reviewCount > 0 && <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1 text-[11px] font-bold text-white dark:text-slate-950">{reviewCount}</span>}
+            </span>
+            <span className="text-center text-[12px] font-semibold leading-tight">Auto-Notif</span>
+          </Link>
+        </div>
+      </section>
+
+      {reviewCount > 0 && (
+        <Link to="/auto-notif?tab=review" className="mb-4 flex items-center gap-3 rounded-2xl bg-amber-500/12 px-4 py-3 text-sm">
+          <span className="min-w-0 flex-1"><b>{reviewCount} notifikasi perlu konfirmasi.</b> Belum masuk saldo sampai kamu setujui.</span>
+          <ChevronRight size={18} className="shrink-0 text-warn" />
         </Link>
+      )}
 
-        {/* Worthful hero strip: cards left · bills left · safe to spend · net worth */}
-        <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-line pt-4 sm:grid-cols-4">
-          <Link to="/cards" className="rounded-2xl bg-surface-2 px-3.5 py-2.5 hover:bg-accent-soft/60">
-            <div className="text-xs text-muted">Sisa Limit Kartu</div>
-            <div className="num mt-0.5 font-bold text-accent-strong">{money(totalCardLeft)}</div>
-          </Link>
-          <Link to="/bills" className="rounded-2xl bg-rose-500/10 px-3.5 py-2.5 hover:bg-rose-500/15">
-            <div className="text-xs text-muted">Sisa Tagihan</div>
-            <div className={`num mt-0.5 font-bold ${billsLeftAmount > 0 ? 'text-danger' : 'text-success'}`}>
-              {money(billsLeftAmount)}
-            </div>
-          </Link>
-          <Link to="/budget" className="rounded-2xl bg-surface-2 px-3.5 py-2.5 hover:bg-accent-soft/60">
-            <div className="text-xs text-muted">Aman / Hari</div>
-            <div className="num mt-0.5 font-bold">{budgetLimit ? money(safePerDay) : 'Atur'}</div>
-          </Link>
-          <Link to="/net-worth" className="rounded-2xl bg-emerald-500/10 px-3.5 py-2.5 hover:bg-emerald-500/15">
-            <div className="text-xs text-muted">Kekayaan Bersih</div>
-            <div className={`num mt-0.5 font-bold ${nw.total >= 0 ? 'text-success' : 'text-danger'}`}>
-              {money(nw.total)}
-            </div>
-          </Link>
+      {/* Dompet */}
+      <section className="mb-5" aria-labelledby="h-wallets">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 id="h-wallets" className="text-base font-bold">Dompet</h2>
+          {wallets.length > 0 && <Link to="/cards" className="py-1 text-sm font-semibold text-accent-strong">Lihat semua</Link>}
         </div>
+        {wallets.length === 0 ? (
+          <div className="card p-4">
+            <p className="text-sm text-muted">Pilih dompet pertamamu. Saldonya bisa diisi setelah ini.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {WALLET_PRESETS.map((w) => {
+                const b = walletBrand({ bank: w.name, name: w.name, type: w.type });
+                return (
+                <button key={w.name} type="button" onClick={() => open('card', null, { type: w.type, bank: w.name, name: w.name })} className="flex items-center gap-1.5 rounded-full border border-line py-1.5 pl-1.5 pr-3 text-sm font-semibold">
+                  <span aria-hidden className="grid h-6 min-w-6 place-items-center rounded-full px-1 text-[10px] font-bold" style={{ background: b.color, color: onBrand(b.color) }}>
+                    {b.short}
+                  </span>
+                  {w.name}
+                </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="hscroll -mx-4 snap-x scroll-px-4 gap-2.5 px-4 pb-1" data-testid="wallet-carousel">
+            {wallets.map((c) => {
+              const b = walletBrand(c);
+              const credit = isCreditLike(c);
+              return (
+                <Link key={c.id} to={credit ? '/credit-cards' : c.type === 'debit' ? '/debit' : '/cards'} className="card w-[156px] shrink-0 snap-start p-3">
+                  <div className="flex items-center gap-2">
+                    <span className="grid h-9 min-w-9 shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-bold" style={{ background: b.color, color: onBrand(b.color) }}>{b.short}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[13.5px] font-semibold leading-tight">{c.name || c.bank}</span>
+                      <span className="block truncate text-[11.5px] text-muted">{WALLET_KIND[b.kind]}{c.last4 ? ` •${c.last4}` : ''}</span>
+                    </span>
+                  </div>
+                  <div className={`num mt-2.5 truncate text-[15px] font-bold ${credit ? 'text-danger' : ''}`}>
+                    {money(credit ? cardUsed(c, transactions) : cardBalance(c, transactions))}
+                  </div>
+                </Link>
+              );
+            })}
+            <button type="button" onClick={() => open('card')} className="grid w-[104px] shrink-0 snap-start place-items-center content-center gap-1 rounded-[1.25rem] border border-dashed border-accent text-[13px] font-semibold text-accent-strong">
+              <Plus size={20} /> Tambah
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Mutasi terbaru */}
+      <section className="mb-5" aria-labelledby="h-recent">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 id="h-recent" className="text-base font-bold">Mutasi Terbaru</h2>
+          {recent.length > 0 && <Link to="/spending" className="py-1 text-sm font-semibold text-accent-strong">Lihat semua</Link>}
+        </div>
+        <div className="card divide-y divide-line overflow-hidden">
+          {recent.length > 0 ? (
+            recent.map((t) => <TxRow key={t.id} t={t} showDate />)
+          ) : (
+            <div className="px-4 py-6 text-center">
+              <p className="text-sm text-muted">Belum ada transaksi. Catat yang pertama, atau lihat dulu dengan data contoh.</p>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                <button type="button" onClick={() => open('quick')} className="btn-primary text-sm">Catat transaksi</button>
+                {isEmpty && <button type="button" onClick={loadDemoData} className="btn-ghost text-sm">Muat data contoh</button>}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Angka penting lain */}
+      <div className="mb-5 grid grid-cols-2 gap-2.5">
+        {[
+          { to: '/cards', label: 'Sisa limit kartu', value: money(totalCardLeft), cls: '' },
+          { to: '/bills', label: 'Sisa tagihan', value: money(billsLeftAmount), cls: billsLeftAmount > 0 ? 'text-danger' : 'text-success' },
+          { to: '/budget', label: 'Aman per hari', value: budgetLimit ? money(safePerDay) : 'Atur anggaran', cls: '' },
+          { to: '/net-worth', label: 'Kekayaan bersih', value: money(nw.total), cls: nw.total >= 0 ? 'text-success' : 'text-danger' },
+        ].map((x) => (
+          <Link key={x.to} to={x.to} className="card min-w-0 px-3.5 py-3">
+            <div className="text-[12.5px] text-muted">{x.label}</div>
+            <div className={`num mt-0.5 truncate text-[15px] font-bold ${x.cls}`}>{x.value}</div>
+          </Link>
+        ))}
       </div>
+
+      {/* Modul lanjutan */}
+      <section className="mb-6" aria-labelledby="h-modules">
+        <h2 id="h-modules" className="mb-2 text-base font-bold">Kelola keuangan</h2>
+        <div className="card grid grid-cols-4 gap-x-1 gap-y-3 px-2 py-3.5">
+          {MODULES.map((m) => (
+            <Link key={m.to} to={m.to} className="flex min-w-0 flex-col items-center gap-1.5">
+              <span className="grid h-11 w-11 place-items-center rounded-2xl bg-surface-2 text-accent-strong"><m.icon size={20} /></span>
+              <span className="w-full truncate text-center text-[12px] font-medium">{m.label}</span>
+            </Link>
+          ))}
+        </div>
+      </section>
 
       {/* 3 Sections of Overview Tiles */}
       {sections.map((sec) => {
@@ -392,12 +515,12 @@ export default function Overview() {
 
         return (
           <section key={sec} className="mb-7">
-            <div className="mb-3 flex items-baseline justify-between">
-              <h2 className="text-lg font-bold">{SECTION_LABELS[sec]}</h2>
+            <div className="mb-2 flex items-baseline justify-between">
+              <h2 className="text-base font-bold">{SECTION_LABELS[sec]}</h2>
               {sec === 'month' && <span className="text-xs font-medium text-muted">{monthLabel(month)}</span>}
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2.5">
               {secTiles.map((tid) => {
                 const meta = TILE_META[tid];
                 const unlocked = premium || freeSet.has(tid);
@@ -407,7 +530,7 @@ export default function Overview() {
                     <Link
                       key={tid}
                       to="/pricing"
-                      className="relative min-h-[132px] overflow-hidden rounded-3xl p-5 transition hover:opacity-95"
+                      className="relative min-h-[132px] overflow-hidden rounded-[1.25rem] p-4 transition hover:opacity-95"
                       style={{ background: meta.bg }}
                     >
                       <div className="text-[15px] font-bold">{meta.title}</div>
@@ -428,7 +551,7 @@ export default function Overview() {
                   <Link
                     key={tid}
                     to={meta.to}
-                    className="group flex min-h-[140px] flex-col justify-between rounded-3xl p-5 transition hover:-translate-y-0.5 hover:shadow-md"
+                    className="group flex flex-col justify-between rounded-[1.25rem] p-4"
                     style={{ background: meta.bg }}
                   >
                     <div className="flex items-center justify-between">

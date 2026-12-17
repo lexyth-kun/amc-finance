@@ -10,6 +10,7 @@ import { BillsPage, InstallmentsPage, MortgagePage, PayoffPage, PersonLoansPage 
 import { AssetsPage, GoalsPage, NetWorthPage, PortfolioPage } from './pages/Assets';
 import SettingsPage from './pages/Settings';
 import PricingPage from './pages/Pricing';
+import AutoNotifPage from './pages/AutoNotif';
 
 function RootRedirect() {
   const startPage = useStore((s) => s.settings.startPage) || '/overview';
@@ -27,6 +28,7 @@ export default function App() {
           {/* Smart Capture: Scan Struk & Chat Catat */}
           <Route path="/scan" element={<SmartCapturePage />} />
           <Route path="/chat" element={<ChatCapturePage />} />
+          <Route path="/auto-notif" element={<AutoNotifPage />} />
 
           {/* Dompet / Wallet */}
           <Route path="/cards" element={<CardsPage filter="all" />} />

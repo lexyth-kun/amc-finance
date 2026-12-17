@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { LimitKey } from './plan';
 
 export type SheetKind =
-  | 'tx' | 'quickAdd' | 'card' | 'bill' | 'asset' | 'goal' | 'mortgage' | 'installment'
+  | 'tx' | 'quick' | 'category' | 'quickAdd' | 'card' | 'bill' | 'asset' | 'goal' | 'mortgage' | 'installment'
   | 'receivable' | 'borrowed' | 'budget' | 'editOverview';
 
 interface UIState {

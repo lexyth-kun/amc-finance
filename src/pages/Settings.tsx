@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, useParams } from 'react-router-dom';
 import {
-  Bell, BookOpen, Bot, Calendar, CheckCircle2, Cloud, Coins, Copy, CreditCard, Database, Download, Globe, HardDrive, Info, LogIn, LogOut, Monitor, Moon, Palette, Plus, RefreshCw, Shield, Sun, Tag, Trash2, Upload, User, UserPlus, Users, type LucideIcon,
+  ArrowLeft, Bell, BellRing, BookOpen, Bot, Calendar, CheckCircle2, Cloud, Coins, Copy, CreditCard, Database, Download, Globe, HardDrive, Info, LogIn, LogOut, Monitor, Moon, Palette, Plus, RefreshCw, Shield, Sun, Tag, Trash2, Upload, User, UserPlus, Users, type LucideIcon,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useStore } from '../lib/store';
-import { useAuthSync } from '../lib/sync';
+import { listBackups, restoreBackup, useAuthSync, type LocalBackup } from '../lib/sync';
+import { countUserRecords } from '../lib/vaultMerge';
 import { CURRENCIES, formatMoney, todayKey, useMoney } from '../lib/format';
 import { ALL_ROUTES } from '../lib/nav';
 import { EARLY_ACCESS } from '../lib/plan';
@@ -71,6 +72,8 @@ export default function SettingsPage() {
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [keepLocalData, setKeepLocalData] = useState(true);
+  const [inviteCode, setInviteCode] = useState('');
+  const [backups, setBackups] = useState<LocalBackup[]>([]);
   const [authBusy, setAuthBusy] = useState(false);
   const [authToast, setAuthToast] = useState('');
 
@@ -96,6 +99,11 @@ export default function SettingsPage() {
     }
   }, [active, auth.user, auth.fetchSessions]);
 
+  useEffect(() => {
+    if (active === 'account') void auth.checkHealth();
+    if (active === 'data') void listBackups().then(setBackups);
+  }, [active, auth.checkHealth]);
+
   if (!SECTIONS.some((s) => s.id === active)) {
     return <Navigate to="/settings/appearance" replace />;
   }
@@ -117,16 +125,38 @@ export default function SettingsPage() {
           name: authName,
           email: authEmail,
           password: authPassword,
+          inviteCode,
           keepCurrentData: keepLocalData,
         });
-        setAuthToast('Akun berhasil dibuat & data tersimpan di database akun Anda!');
+        setAuthToast('Akun dibuat dan data sudah tersimpan di dalamnya.');
       } else {
-        await auth.login({ email: authEmail, password: authPassword });
-        setAuthToast('Berhasil masuk & data akun Anda telah disinkronkan!');
+        await auth.login({ email: authEmail, password: authPassword, mergeLocal: keepLocalData });
+        setAuthToast('Berhasil masuk. Data akun sudah disinkronkan.');
       }
       setAuthPassword('');
     } catch {
       // error is displayed from auth.error
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  // Akun lama yang hanya tersimpan di perangkat ini, padahal server cloud sudah aktif.
+  const deviceOnlyAccount = Boolean(auth.user && auth.token?.startsWith('idb_') && auth.cloudConfigured);
+  const needsInvite = auth.cloudConfigured && auth.registration === 'invite';
+  const localRecords = countUserRecords(state as never);
+
+  const moveToCloud = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!auth.user) return;
+    setAuthBusy(true);
+    setAuthToast('');
+    try {
+      await auth.register({ name: auth.user.name, email: auth.user.email, password: authPassword, inviteCode, keepCurrentData: true });
+      setAuthToast('Akun dan seluruh datanya sudah pindah ke cloud.');
+      setAuthPassword('');
+    } catch {
+      // pesan tampil dari auth.error
     } finally {
       setAuthBusy(false);
     }
@@ -230,6 +260,7 @@ export default function SettingsPage() {
             adminFee: 0,
             reimbursed: 0,
             tags: ['impor-csv'],
+            source: 'import',
             createdAt: new Date().toISOString(),
           });
           count++;
@@ -247,12 +278,25 @@ export default function SettingsPage() {
 
   return (
     <div>
-      <PageHeader title="Pengaturan" />
+      {section ? (
+        <div className="mb-3 flex items-center gap-1">
+          <Link to="/settings" aria-label="Kembali ke Pengaturan" className="-ml-2 grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-surface-2">
+            <ArrowLeft size={21} />
+          </Link>
+          <h1 className="text-[22px] font-bold tracking-tight">{SECTIONS.find((s) => s.id === section)?.label}</h1>
+        </div>
+      ) : (
+        <PageHeader title="Pengaturan" />
+      )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Settings Menu Column */}
-        <div className="card h-fit p-2.5 lg:col-span-4">
+      <div>
+        {/* Daftar menu; isi bagian tampil di halamannya sendiri */}
+        {!section && <div className="card h-fit p-2.5">
           <nav className="space-y-0.5">
+            <Link to="/auto-notif" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-fg/85 hover:bg-surface-2">
+              <BellRing size={16} />
+              <span>Auto-Catat Notifikasi</span>
+            </Link>
             {SECTIONS.map((s) => (
               <NavLink
                 key={s.id}
@@ -260,7 +304,7 @@ export default function SettingsPage() {
                 className={({ isActive }) =>
                   clsx(
                     'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition',
-                    isActive || (!section && s.id === 'appearance')
+                    isActive
                       ? 'bg-nav-active font-semibold text-accent-strong'
                       : 'text-fg/85 hover:bg-surface-2',
                   )
@@ -269,22 +313,21 @@ export default function SettingsPage() {
                 <s.icon size={16} />
                 <span>{s.label}</span>
                 {s.id === 'learn' && (
-                  <span className="ml-auto rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-strong">
+                  <span className="ml-auto rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-accent-strong">
                     DEMO
                   </span>
                 )}
-                {s.id === 'account' && auth.user && (
-                  <span className="ml-auto rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-positive">
+                {s.id === 'account' && auth.user && !auth.sessionExpired && (
+                  <span className="ml-auto rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-positive">
                     AKTIF
                   </span>
                 )}
               </NavLink>
             ))}
           </nav>
-        </div>
+        </div>}
 
-        {/* Settings Detail Column */}
-        <div className="space-y-5 lg:col-span-8">
+        {section && <div className="space-y-5">
           {active === 'learn' && (
             <div className="card space-y-5 p-6">
               <div>
@@ -334,7 +377,30 @@ export default function SettingsPage() {
                   </div>
                 )}
 
-                {auth.user ? (
+                {deviceOnlyAccount && (
+                  <form onSubmit={moveToCloud} className="space-y-3 rounded-2xl bg-accent-soft p-4">
+                    <div>
+                      <h3 className="font-bold">Pindahkan akun ini ke cloud</h3>
+                      <p className="mt-1 text-sm">
+                        Akunmu masih tersimpan di perangkat ini saja. Pindahkan supaya datanya bisa dibuka di HP lain dan Auto-Catat bisa dipakai. Data di perangkat ini tetap ada.
+                      </p>
+                    </div>
+                    <input type="password" className="field" aria-label="Password akun" placeholder="Password akun" minLength={6} autoComplete="current-password" value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} required />
+                    {needsInvite && (
+                      <input className="field" aria-label="Kode undangan" placeholder="Kode undangan" autoComplete="off" autoCapitalize="none" value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} required />
+                    )}
+                    {auth.error && <p role="alert" className="text-sm font-medium text-danger">{auth.error}</p>}
+                    <button type="submit" disabled={authBusy} className="btn-primary w-full justify-center">{authBusy ? 'Memindahkan...' : 'Pindahkan ke cloud'}</button>
+                  </form>
+                )}
+
+                {auth.user && auth.sessionExpired && (
+                  <p role="alert" className="rounded-2xl bg-amber-500/12 px-4 py-3 text-sm">
+                    <b>Sesi berakhir.</b> Masuk lagi sebagai {auth.user.email}. Data di perangkat ini aman dan akan digabung.
+                  </p>
+                )}
+
+                {auth.user && !auth.sessionExpired ? (
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-surface-2 p-5">
                       <div className="flex items-center gap-3.5">
@@ -346,7 +412,7 @@ export default function SettingsPage() {
                           <div className="text-xs text-muted">{auth.user.email}</div>
                           <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
                             <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-bold text-positive">
-                              Vault v{auth.vaultVersion} · Tersinkronisasi
+                              Vault v{auth.vaultVersion} · {auth.dirty ? 'Menunggu sinkron' : 'Tersinkronisasi'}
                             </span>
                             {auth.user.isPartnerLinked && (
                               <span className="rounded-full bg-accent-soft px-2 py-0.5 font-bold text-accent-strong">
@@ -457,7 +523,18 @@ export default function SettingsPage() {
                       </div>
                     </div>
 
-                    {authTab === 'register' && totalItems > 0 && (
+                    {authTab === 'register' && needsInvite && (
+                      <div>
+                        <label htmlFor="invite" className="mb-1 block text-xs font-semibold text-muted">Kode undangan</label>
+                        <input id="invite" className="field" autoComplete="off" autoCapitalize="none" value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} required />
+                        <p className="mt-1 px-1 text-xs text-muted">Diberikan oleh pengelola AMC. Tanpa akun, aplikasi tetap bisa dipakai di perangkat ini.</p>
+                      </div>
+                    )}
+                    {authTab === 'register' && auth.cloudConfigured && auth.registration === 'closed' && (
+                      <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-muted">Pendaftaran akun cloud sedang ditutup. Aplikasi tetap bisa dipakai di perangkat ini.</p>
+                    )}
+
+                    {localRecords > 0 && !auth.sessionExpired && (
                       <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl bg-surface-2 px-4 py-3 text-xs">
                         <input
                           type="checkbox"
@@ -466,7 +543,10 @@ export default function SettingsPage() {
                           className="h-4 w-4 accent-sky-500"
                         />
                         <span>
-                          Simpan <b>{totalItems} data</b> yang sedang terbuka di layar ini ke database akun baru saya
+                          {authTab === 'register'
+                            ? <>Bawa <b>{localRecords} catatan</b> di perangkat ini ke akun baru</>
+                            : <>Gabungkan <b>{localRecords} catatan</b> di perangkat ini ke akun</>}
+                          <span className="block text-muted">Bila tidak dicentang, catatan ini tetap tersimpan sebagai cadangan di Data & Backup.</span>
                         </span>
                       </label>
                     )}
@@ -623,8 +703,9 @@ export default function SettingsPage() {
                     Backend Cloudflare Pages Functions (`functions/api/[[route]].ts`) sudah tertanam otomatis di repo ini. Untuk mengaktifkan database SQLite lintas perangkat gratis di Cloudflare D1:
                   </p>
                   <ol className="list-decimal space-y-1 pl-4 text-muted">
-                    <li>Buka Cloudflare Dashboard → <b>Storage & Databases → D1 SQL Database → Create</b> (`amc-db`).</li>
-                    <li>Salin `database_id` ke `wrangler.toml` (tabel `users`, `sessions`, & `vaults` dibuat otomatis saat pertama diakses!).</li>
+                    <li>Jalankan <b>npx wrangler d1 create amc-finance-db</b>, lalu salin `database_id` ke `wrangler.toml` dengan binding `DB`.</li>
+                    <li>Jalankan <b>npm run db:migrate</b> untuk membuat tabelnya.</li>
+                    <li>Isi kode undangan: <b>npx wrangler pages secret put INVITE_CODE</b>.</li>
                   </ol>
                   <div className="pt-1">
                     <label className="mb-1 block font-semibold text-muted">URL Server Sinkronisasi Kustom (Opsional — kosongkan untuk domain ini)</label>
@@ -680,7 +761,7 @@ export default function SettingsPage() {
                         <div className="flex items-center gap-2 font-semibold">
                           <span>{s.deviceName}</span>
                           {s.current && (
-                            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-positive">
+                            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-positive">
                               Perangkat Ini
                             </span>
                           )}
@@ -945,6 +1026,26 @@ export default function SettingsPage() {
                 </div>
               </div>
 
+              {backups.length > 0 && (
+                <div>
+                  <h3 className="mb-1 font-bold">Cadangan otomatis di perangkat ini</h3>
+                  <p className="mb-2 text-sm text-muted">Dibuat sebelum data di layar diganti data akun. Memulihkan akan menggabungkannya, bukan menimpa.</p>
+                  <ul className="divide-y divide-line rounded-2xl border border-line">
+                    {backups.map((b) => (
+                      <li key={b.id} className="flex items-center gap-3 px-3.5 py-2.5 text-sm">
+                        <span className="min-w-0 flex-1">
+                          <span className="num block font-semibold">{new Date(b.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                          <span className="num block text-[12.5px] text-muted">{b.reason} · {b.records} catatan</span>
+                        </span>
+                        <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => { restoreBackup(b); setImportMsg(`${b.records} catatan dari cadangan sudah digabungkan.`); }}>
+                          Pulihkan
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <div className="border-t border-line pt-4">
                 <button
                   onClick={() => {
@@ -1147,6 +1248,13 @@ export default function SettingsPage() {
           {active === 'notifications' && (
             <div className="card space-y-4 p-6">
               <h2 className="text-xl font-bold">Notifikasi & Jatuh Tempo</h2>
+              <Link to="/auto-notif" className="flex items-center gap-3 rounded-2xl bg-accent-soft px-4 py-3">
+                <BellRing size={20} className="shrink-0 text-accent-strong" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">Auto-Catat Notifikasi</span>
+                  <span className="block text-sm text-muted">Catat transaksi otomatis dari notifikasi bank & e-wallet</span>
+                </span>
+              </Link>
               {bills.length === 0 && cards.length === 0 ? (
                 <p className="text-sm text-muted">Semua aman terkendali. Belum ada pengingat jatuh tempo.</p>
               ) : (
@@ -1189,7 +1297,7 @@ export default function SettingsPage() {
               <div className="text-xs text-muted">© {new Date().getFullYear()} AMC · Dibangun sebagai Progressive Web App (PWA).</div>
             </div>
           )}
-        </div>
+        </div>}
       </div>
     </div>
   );

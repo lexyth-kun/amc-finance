@@ -3,32 +3,34 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --canvas: #f3faff;
+  --canvas: #f2f8fc;
   --surface: #ffffff;
-  --surface-2: #e7f6ff;
-  --border: #bae6fd;
-  --fg: #0e2841;
-  --muted: #5a7b98;
+  --surface-2: #eaf5fc;
+  --border: #d3e7f4;
+  --fg: #0b2237;
+  --muted: #48667f;
 
   /* Biru Muda, Cyan, & Sky Blue (tanpa biru gelap pekat) */
-  --accent: #0ea5e9;        /* Sky Blue */
+  --accent: #0ea5e9;        /* Sky Blue (ikon & garis) */
   --accent-cyan: #06b6d4;   /* Cyan */
   --accent-soft: #dff4ff;   /* Biru Muda */
-  --accent-strong: #0284c7; /* Sky-Cyan tegas & cerah */
-  --primary: #0ea5e9;       /* Tombol utama Sky Blue */
-  --primary-fg: #ffffff;
+  --accent-strong: #0369a1; /* Teks aksen, kontras AA di atas putih & accent-soft */
+  --primary: #38bdf8;       /* AMC Sky-Blue, tombol utama */
+  --primary-fg: #04273d;    /* Teks gelap di atas sky-blue: kontras > 7:1 */
   --nav-active: rgba(14, 165, 233, 0.14);
 
   /* Manga / Comic crisp hard shadows (Light Sky/Cyan palette) */
   --comic-ink: #0284c7;
-  --comic-shadow: rgba(14, 165, 233, 0.34);
-  --comic-shadow-soft: rgba(56, 189, 248, 0.24);
-  --comic-border: #7dd3fc;
+  --comic-shadow: rgba(14, 116, 170, 0.12);
+  --comic-shadow-soft: rgba(14, 116, 170, 0.07);
+  --comic-border: #c3e2f4;
+  --elev-1: 0 1px 2px rgba(11, 60, 96, 0.05), 0 4px 14px rgba(11, 90, 140, 0.05);
+  --elev-2: 0 2px 4px rgba(11, 60, 96, 0.06), 0 12px 32px rgba(11, 90, 140, 0.12);
 
   /* Warna semantik asli: Hijau (Surplus), Merah (Tagihan/Utang), Kuning (Piutang/Warning) */
-  --success: #16a34a;
-  --danger: #ef4444;
-  --warn: #d97706;
+  --success: #146c37;
+  --danger: #c8202e;
+  --warn: #9a4a07;
 
   /* Tile tints: Biru Muda / Cyan / Sky Blue + Hijau (Surplus) + Merah (Tagihan) + Kuning (Piutang) */
   --t-sky: #e0f2fe;
@@ -46,27 +48,29 @@
   --canvas: #050c14;
   --surface: #0b1724;
   --surface-2: #112438;
-  --border: #1b3652;
-  --fg: #ecfeff;
-  --muted: #80a8c8;
+  --border: #1c344c;
+  --fg: #eaf6fd;
+  --muted: #94b4cd;
 
   /* Biru Muda, Cyan, & Sky Blue di Mode Gelap */
-  --accent: #22d3ee;        /* Cyan cerah */
-  --accent-cyan: #38bdf8;   /* Sky Blue cerah */
-  --accent-soft: rgba(34, 211, 238, 0.16);
-  --accent-strong: #67e8f9; /* Light Cyan-Sky */
-  --primary: #22d3ee;
-  --primary-fg: #031824;
+  --accent: #38bdf8;        /* AMC Sky-Blue */
+  --accent-cyan: #22d3ee;
+  --accent-soft: rgba(56, 189, 248, 0.15);
+  --accent-strong: #7dd3fc;
+  --primary: #38bdf8;
+  --primary-fg: #04273d;
   --nav-active: rgba(56, 189, 248, 0.18);
 
   --comic-ink: #38bdf8;
-  --comic-shadow: rgba(34, 211, 238, 0.34);
-  --comic-shadow-soft: rgba(56, 189, 248, 0.22);
-  --comic-border: #22d3ee;
+  --comic-shadow: rgba(0, 0, 0, 0.35);
+  --comic-shadow-soft: rgba(0, 0, 0, 0.22);
+  --comic-border: #24435f;
+  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.22);
+  --elev-2: 0 2px 4px rgba(0, 0, 0, 0.35), 0 14px 34px rgba(0, 0, 0, 0.42);
 
   /* Warna semantik asli di Mode Gelap */
-  --success: #22c55e;
-  --danger: #f87171;
+  --success: #4ade80;
+  --danger: #fb7f86;
   --warn: #facc15;
 
   --t-sky: #0c263b;
@@ -98,7 +102,7 @@
   --color-nav-active: var(--nav-active);
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-  /* Kunci seluruh layout ke mode portrait 1080x1920 (9:16) agar proporsional di semua layar */
+  /* Aplikasi selalu satu kolom (tampilan HP), juga di desktop */
   --breakpoint-sm: 99999px;
   --breakpoint-md: 99999px;
   --breakpoint-lg: 99999px;
@@ -106,7 +110,7 @@
   --breakpoint-2xl: 99999px;
 }
 
-/* ---------------- Strict 1080x1920 Portrait App Lock: No Zoom & No Text Selection ---------------- */
+/* ---------------- App Lock: No Zoom & No Text Selection ---------------- */
 
 *, *::before, *::after {
   -webkit-user-select: none;
@@ -136,6 +140,9 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
+/* Nominal besar mengikuti lebar layar supaya miliaran rupiah tetap muat saat teks diperbesar */
+.num.text-4xl { font-size: min(2.25rem, 8.6vw); line-height: 1.15; }
+
 html[data-text='small'] { font-size: 14.5px; }
 html[data-text='large'] { font-size: 17.5px; }
 html[data-text='larger'] { font-size: 19px; }
@@ -152,52 +159,61 @@ body, #root {
   color: var(--fg);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1, 'cv11' 1;
 }
 
-/* Outer backdrop centering the exact 1080x1920 (9:16) stage */
-.amc-viewport-shell {
-  width: 100vw;
-  height: 100dvh;
-  display: grid;
-  place-items: center;
+/*
+ * Shell aplikasi. Tinggi mengikuti visual viewport (`--vvh`, lihat lib/viewport.ts) sehingga
+ * isi selalu berada tepat di atas keyboard. Lebar selalu 100%: tidak ada scaling proporsional,
+ * jadi layout tidak pernah menyempit saat tinggi layar berkurang.
+ */
+.amc-shell {
+  position: fixed;
+  top: var(--vv-top, 0px);
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  height: var(--vvh, 100dvh);
+  display: flex;
+  justify-content: center;
   overflow: hidden;
   overscroll-behavior: none;
-  background:
-    radial-gradient(rgba(14, 165, 233, 0.11) 1.2px, transparent 1.2px),
-    linear-gradient(160deg, #eef9ff 0%, #dff4ff 55%, #e6f9ff 100%);
-  background-size: 14px 14px, 100% 100%;
-}
-.dark .amc-viewport-shell {
-  background:
-    radial-gradient(rgba(34, 211, 238, 0.1) 1.2px, transparent 1.2px),
-    linear-gradient(160deg, #030911 0%, #071320 55%, #05101b 100%);
-  background-size: 14px 14px, 100% 100%;
+  background: var(--canvas);
 }
 
-/* Scaled outer clip box (exact 1080x1920 px when viewport >= 1080x1920, exact 9:16 otherwise) */
-.amc-stage-outer {
+.amc-stage {
   position: relative;
-  overflow: hidden;
-  background: var(--canvas);
-  box-shadow: 0 0 0 1.5px var(--border), 0 18px 50px rgba(14, 165, 233, 0.18);
-}
-
-/* Logical 432x768 canvas scaled up to 2.5x (= 1080x1920 px) */
-.amc-stage-inner {
-  position: relative;
-  width: 432px;
-  height: 768px;
-  transform-origin: top left;
-  overflow: hidden;
-  background: var(--canvas);
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  background: var(--canvas);
+  /* Menjadikan stage sebagai acuan `position: fixed` untuk sheet, drawer, dan toast */
+  transform: translateZ(0);
 }
 
-/* Internal vertical scroll area inside the 1080x1920 frame (pan-y only, no pinch-zoom) */
+/* Desktop dengan mouse: bingkai HP di tengah, lebar tetap wajar berapa pun tinggi jendela */
+@media (min-width: 768px) and (pointer: fine) and (display-mode: browser) {
+  .amc-shell { background: linear-gradient(160deg, #e9f5fc 0%, #d8edf9 100%); }
+  .dark .amc-shell { background: linear-gradient(160deg, #030911 0%, #071320 100%); }
+  .amc-stage {
+    max-width: 480px;
+    box-shadow: 0 0 0 1px var(--border), var(--elev-2);
+  }
+}
+
+/* Tablet sentuh / PWA lebar: shell tetap penuh, isi dibatasi agar baris tidak terlalu panjang */
+@media (min-width: 768px) {
+  .amc-scroll > *,
+  .amc-measure { width: 100%; max-width: 720px; margin-inline: auto; }
+}
+
+/* Area gulir utama (pan-y saja). Bilah navigasi adalah saudara kandung di bawahnya, bukan overlay. */
 .amc-scroll {
   flex: 1 1 0%;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior-y: contain;
@@ -211,16 +227,16 @@ body, #root {
 
 .card {
   background: var(--surface);
-  border-radius: 1.5rem;
-  border: 1.5px solid var(--border);
-  box-shadow: 0 3px 0 var(--comic-shadow-soft);
+  border-radius: 1.25rem;
+  border: 1px solid var(--border);
+  box-shadow: var(--elev-1);
   transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s ease;
 }
 
 .card-interactive:hover {
   transform: translate(-1px, -2px);
   border-color: var(--comic-border);
-  box-shadow: 2px 5px 0 var(--comic-shadow);
+  box-shadow: var(--elev-2);
 }
 
 .pill { border-radius: 9999px; }
@@ -246,10 +262,10 @@ button:disabled {
 .btn-primary {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 52%, #06b6d4 100%);
-  color: #ffffff;
-  border: 1.5px solid #0284c7;
-  box-shadow: 0 3.5px 0 #0284c7, 0 7px 16px rgba(14, 165, 233, 0.22);
+  background: var(--primary);
+  color: var(--primary-fg);
+  border: 1px solid transparent;
+  box-shadow: 0 1px 2px rgba(3, 75, 115, 0.18), 0 6px 16px rgba(14, 165, 233, 0.22);
   border-radius: 9999px;
   font-weight: 700;
   padding: 0.6rem 1.2rem;
@@ -269,30 +285,15 @@ button:disabled {
 .btn-primary:hover::after {
   transform: translateX(130%) skewX(-18deg);
 }
-.btn-primary:hover {
-  transform: translate(-1px, -2px);
-  box-shadow: 1.5px 5.5px 0 #0284c7, 0 10px 22px rgba(14, 165, 233, 0.3);
-}
-.btn-primary:active {
-  transform: translate(0.5px, 2px) scale(0.985, 0.965) !important;
-  box-shadow: 0 0.5px 0 #0284c7 !important;
-}
-
-.dark .btn-primary {
-  background: linear-gradient(135deg, #67e8f9 0%, #38bdf8 52%, #0ea5e9 100%);
-  color: #031824;
-  border-color: #67e8f9;
-  box-shadow: 0 3.5px 0 #0891b2, 0 7px 16px rgba(34, 211, 238, 0.25);
-}
-.dark .btn-primary:hover {
-  box-shadow: 1.5px 5.5px 0 #0891b2, 0 10px 22px rgba(34, 211, 238, 0.35);
-}
+.btn-primary:hover { background: #5ccbfb; }
+.btn-primary:active { background: #22b2f2; }
+.btn-primary:disabled { opacity: 0.5; box-shadow: none; }
 
 .btn-ghost {
   background: var(--surface);
   color: var(--fg);
-  border: 1.5px solid var(--border);
-  box-shadow: 0 2.5px 0 var(--comic-shadow-soft);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(11, 60, 96, 0.05);
   border-radius: 9999px;
   font-weight: 600;
   padding: 0.6rem 1.15rem;
@@ -303,13 +304,8 @@ button:disabled {
 .btn-ghost:hover {
   background: var(--surface-2);
   border-color: var(--accent);
-  transform: translate(-0.5px, -1.5px);
-  box-shadow: 1px 4px 0 var(--comic-shadow);
 }
-.btn-ghost:active {
-  transform: translate(0.5px, 2px) scale(0.96, 0.94) !important;
-  box-shadow: 0 0 0 var(--comic-shadow) !important;
-}
+.btn-ghost:active { transform: scale(0.97) !important; }
 
 .icon-btn {
   width: 2.5rem;
@@ -318,19 +314,14 @@ button:disabled {
   display: grid;
   place-items: center;
   background: var(--surface);
-  border: 1.5px solid var(--border);
-  box-shadow: 0 2.5px 0 var(--comic-shadow-soft);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(11, 60, 96, 0.05);
 }
 .icon-btn:hover {
   background: var(--surface-2);
   border-color: var(--accent);
-  transform: translateY(-2px) rotate(-4deg);
-  box-shadow: 1px 4px 0 var(--comic-shadow);
 }
-.icon-btn:active {
-  transform: translateY(1.5px) scale(0.9) !important;
-  box-shadow: 0 0 0 var(--comic-shadow) !important;
-}
+.icon-btn:active { transform: scale(0.93) !important; }
 
 .field {
   width: 100%;
@@ -345,9 +336,15 @@ button:disabled {
 .field:focus {
   border-color: var(--accent);
   background: var(--surface);
-  box-shadow: 0 3px 0 var(--comic-shadow);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 select.field { appearance: none; }
+
+/* Fokus keyboard/aksesibilitas yang terlihat di semua kontrol */
+:where(button, a, select, [role='switch'], [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
 
 .chip-dashed {
   border: 1.5px dashed var(--accent);
@@ -360,13 +357,8 @@ select.field { appearance: none; }
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  box-shadow: 0 2px 0 var(--comic-shadow-soft);
 }
-.chip-dashed:hover {
-  background: var(--accent-soft);
-  transform: translateY(-1.5px);
-  box-shadow: 1px 3.5px 0 var(--comic-shadow);
-}
+.chip-dashed:hover { background: var(--accent-soft); }
 
 /* ---------------- Manga Halftone & Comic Utility Classes ---------------- */
 
@@ -384,8 +376,8 @@ select.field { appearance: none; }
 }
 
 .manga-panel {
-  border: 1.5px solid var(--comic-border);
-  box-shadow: 0 4px 0 var(--comic-shadow);
+  border: 1px solid var(--comic-border);
+  box-shadow: var(--elev-2);
 }
 
 .manga-badge {
@@ -393,12 +385,11 @@ select.field { appearance: none; }
   align-items: center;
   gap: 0.25rem;
   border-radius: 9999px;
-  border: 1.5px solid var(--accent);
+  border: 1px solid transparent;
   background: var(--accent-soft);
   color: var(--accent-strong);
   font-weight: 800;
   letter-spacing: 0.03em;
-  box-shadow: 0 2px 0 var(--comic-shadow);
 }
 
 /* ---------------- Manga Toggle Switch Physics ---------------- */
@@ -452,36 +443,49 @@ select.field { appearance: none; }
 /* ---------------- Center Scan FAB & Financial Navbar ---------------- */
 
 .scan-fab {
+  background: var(--primary);
+  color: var(--primary-fg);
+  border: 4px solid var(--surface);
+  box-shadow: 0 6px 18px rgba(14, 165, 233, 0.38);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.scan-fab:hover { transform: translateY(-2px); }
+.scan-fab:active { transform: scale(0.94) !important; }
+
+/* Bilah navigasi bawah: bagian dari alur kolom, sehingga konten tidak pernah tertutup */
+.amc-bottomnav {
   position: relative;
-  background: linear-gradient(145deg, #38bdf8 0%, #0ea5e9 50%, #06b6d4 100%);
-  color: #ffffff;
-  border: 2.5px solid #ffffff;
-  box-shadow:
-    0 0 0 2px #0ea5e9,
-    0 5px 0 #0284c7,
-    0 12px 26px rgba(14, 165, 233, 0.42);
-  transition: transform 0.22s cubic-bezier(0.34, 1.65, 0.64, 1), box-shadow 0.22s cubic-bezier(0.34, 1.65, 0.64, 1);
+  z-index: 40;
+  flex: none;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom);
+  box-shadow: 0 -4px 18px rgba(11, 60, 96, 0.06);
 }
-.dark .scan-fab {
-  border-color: #0b1724;
-  box-shadow:
-    0 0 0 2px #22d3ee,
-    0 5px 0 #0891b2,
-    0 12px 28px rgba(34, 211, 238, 0.38);
+
+/* Tombol utama yang menempel di dasar sheet. Menutup padding bawah sheet agar isi tidak mengintip di bawahnya. */
+.sheet-footer {
+  --pad: max(1.25rem, env(safe-area-inset-bottom));
+  position: sticky;
+  bottom: calc(-1 * var(--pad));
+  margin: 1rem -1rem calc(-1 * var(--pad));
+  padding: 0.5rem 1rem var(--pad);
+  background: var(--surface);
 }
-.scan-fab:hover {
-  transform: translateY(-4px) scale(1.06) rotate(-2deg);
-  box-shadow:
-    0 0 0 2.5px #38bdf8,
-    0 8px 0 #0284c7,
-    0 16px 32px rgba(14, 165, 233, 0.5);
+
+/* Gulir horizontal (carousel dompet, chip) tanpa bilah gulir */
+.hscroll {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
 }
-.scan-fab:active {
-  transform: translateY(2px) scale(0.92, 0.88) !important;
-  box-shadow:
-    0 0 0 2px #0ea5e9,
-    0 1px 0 #0284c7 !important;
-}
+.hscroll::-webkit-scrollbar { display: none; }
+
+/* Petunjuk pintasan keyboard hanya berguna bila ada keyboard fisik */
+@media (pointer: coarse) { .kbd-hint { display: none; } }
 
 @keyframes scan-aura-spin {
   from { transform: rotate(0deg); }
@@ -575,6 +579,7 @@ select.field { appearance: none; }
   to { background-position: 28px 0; }
 }
 .manga-progress-fill {
+  background-color: #0ea5e9;
   background-image: repeating-linear-gradient(
     -45deg,
     rgba(255, 255, 255, 0.24) 0,

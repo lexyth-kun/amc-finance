@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, Plus, Settings as Gear, User, X, Sparkles } from 'lucide-react';
+import { Bell, BellRing, Plus, Settings as Gear, User, X, Sparkles } from 'lucide-react';
 import clsx from 'clsx';
 import { NAV } from '../lib/nav';
 import { useStore } from '../lib/store';
 import { useAuthSync, useSyncEngine } from '../lib/sync';
 import { useUI } from '../lib/ui';
+import { useViewport, useVisualViewport } from '../lib/viewport';
 import { FREE_LIMITS, LIMIT_LABEL } from '../lib/plan';
+import { useAutoNotif } from '../lib/autoNotif';
 import { Logo } from './ui';
 import { SheetHost } from './forms';
-import { MangaClickFX, MangaToastHost } from './MangaFX';
+import { MangaClickFX, MangaToastHost, useToast } from './MangaFX';
 import {
   SvgAssets,
   SvgBills,
@@ -22,11 +24,8 @@ import {
   SvgWallet,
 } from './icons';
 
-/** Target exact resolution: 1080 x 1920 px (9:16 portrait), rendered from crisp 432 x 768 logical layout (x2.5 = 1080x1920) */
-const STAGE_DESIGN_W = 432;
-const STAGE_DESIGN_H = 768;
-const STAGE_MAX_W = 1080;
-const STAGE_MAX_H = 1920;
+/** Halaman layar penuh: bilah atas & navigasi bawah disembunyikan, halaman menggambar headernya sendiri. */
+const IMMERSIVE_ROUTES = new Set(['/chat', '/scan']);
 
 function useTheme() {
   const { theme, textSize, reduceMotion } = useStore((s) => s.settings);
@@ -127,60 +126,6 @@ function useAppLocks() {
   }, []);
 }
 
-/**
- * Compute stage sizing targeting 1080x1920 (432x768 @ 2.5x):
- * - On tall portrait / mobile screens (aspect taller than 9:16), fill 100% width & 100% height (zero top/bottom gaps).
- * - On exact 1080x1920 screens, render exact 1080x1920 px.
- * - On landscape/desktop screens, center an exact 9:16 (up to 1080x1920 px) portrait frame filling full height.
- */
-function useStageScale() {
-  const calc = () => {
-    const vw = window.visualViewport?.width || window.innerWidth || STAGE_MAX_W;
-    const vh = window.visualViewport?.height || window.innerHeight || STAGE_MAX_H;
-    const maxScale = STAGE_MAX_W / STAGE_DESIGN_W; // 2.5 => 1080px wide
-
-    const isTallPortrait = vh / vw >= STAGE_DESIGN_H / STAGE_DESIGN_W;
-    if (isTallPortrait && vw <= STAGE_MAX_W) {
-      // Mobile / tall portrait: fill full screen edge-to-edge vertically & horizontally (no top/bottom blank bars)
-      const scale = Math.min(vw / STAGE_DESIGN_W, maxScale);
-      const innerH = Math.max(STAGE_DESIGN_H, vh / scale);
-      return {
-        scale,
-        innerH,
-        outerW: vw,
-        outerH: vh,
-        isFullBleed: true,
-      };
-    }
-
-    const scale = Math.min(vw / STAGE_DESIGN_W, vh / STAGE_DESIGN_H, maxScale);
-    return {
-      scale,
-      innerH: STAGE_DESIGN_H,
-      outerW: Math.round(STAGE_DESIGN_W * scale * 100) / 100,
-      outerH: Math.round(STAGE_DESIGN_H * scale * 100) / 100,
-      isFullBleed: false,
-    };
-  };
-
-  const [metrics, setMetrics] = useState(calc);
-
-  useEffect(() => {
-    const update = () => setMetrics(calc());
-    update();
-    window.addEventListener('resize', update);
-    window.addEventListener('orientationchange', update);
-    window.visualViewport?.addEventListener('resize', update);
-    return () => {
-      window.removeEventListener('resize', update);
-      window.removeEventListener('orientationchange', update);
-      window.visualViewport?.removeEventListener('resize', update);
-    };
-  }, []);
-
-  return metrics;
-}
-
 export function AddMenu({ align = 'right', up = false }: { align?: 'right' | 'center'; up?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -194,7 +139,7 @@ export function AddMenu({ align = 'right', up = false }: { align?: 'right' | 'ce
   }, []);
 
   const sheetItems = [
-    { label: 'Tambah Transaksi', k: 'tx' as const, icon: SvgPlusCircle },
+    { label: 'Catat Manual Cepat', k: 'quick' as const, icon: SvgPlusCircle },
     { label: 'Tambah Kartu', k: 'card' as const, icon: SvgWallet },
     { label: 'Tambah Tagihan', k: 'bill' as const, icon: SvgBills },
     { label: 'Tambah Aset', k: 'asset' as const, icon: SvgAssets },
@@ -212,7 +157,7 @@ export function AddMenu({ align = 'right', up = false }: { align?: 'right' | 'ce
       {open && (
         <div
           className={clsx(
-            'manga-panel-in manga-panel absolute z-40 w-56 rounded-2xl bg-surface p-1.5 shadow-xl',
+            'manga-panel-in manga-panel absolute z-40 w-60 rounded-2xl bg-surface p-1.5',
             up
               ? 'bottom-16 left-1/2 -translate-x-1/2'
               : align === 'right'
@@ -266,6 +211,7 @@ export function AddMenu({ align = 'right', up = false }: { align?: 'right' | 'ce
 function AppTopBar() {
   const user = useAuthSync((s) => s.user);
   const syncStatus = useAuthSync((s) => s.status);
+  const reviewCount = useAutoNotif((s) => s.reviewCount);
   const syncDot =
     syncStatus === 'synced'
       ? 'bg-emerald-500'
@@ -278,7 +224,7 @@ function AppTopBar() {
             : 'bg-slate-400';
 
   return (
-    <header className="z-20 flex shrink-0 items-center justify-between border-b-[1.5px] border-line/80 bg-surface/95 px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-md">
+    <header className="z-20 flex shrink-0 items-center justify-between border-b border-line bg-surface px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
       <Link to="/overview">
         <Logo />
       </Link>
@@ -288,17 +234,26 @@ function AppTopBar() {
           className="flex items-center gap-1.5 rounded-full border border-line bg-surface-2 py-1 pl-1.5 pr-2.5 text-xs font-bold text-fg hover:border-accent"
           title="Akun & Sinkronisasi"
         >
-          <span className="relative grid h-6 w-6 place-items-center rounded-full bg-accent-soft text-[10px] font-extrabold text-accent-strong">
+          <span className="relative grid h-6 w-6 place-items-center rounded-full bg-accent-soft text-[11px] font-extrabold text-accent-strong">
             {user ? user.name.slice(0, 2).toUpperCase() : <User size={13} />}
             {user && <span className={clsx('absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-surface-2', syncDot)} />}
           </span>
           <span className="max-w-[84px] truncate">{user ? user.name : 'Masuk'}</span>
         </Link>
-        <Link to="/settings/notifications" className="icon-btn !h-8 !w-8" title="Notifikasi">
-          <Bell size={15} />
+        <Link
+          to="/auto-notif"
+          className="icon-btn relative !h-9 !w-9"
+          aria-label={reviewCount > 0 ? `Auto-Catat Notifikasi, ${reviewCount} perlu konfirmasi` : 'Auto-Catat Notifikasi'}
+        >
+          <Bell size={16} />
+          {reviewCount > 0 && (
+            <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger px-1 text-[11px] font-bold text-white dark:text-slate-950">
+              {reviewCount > 9 ? '9+' : reviewCount}
+            </span>
+          )}
         </Link>
-        <Link to="/settings" className="icon-btn !h-8 !w-8" title="Pengaturan">
-          <Gear size={15} />
+        <Link to="/settings" className="icon-btn !h-9 !w-9" aria-label="Pengaturan">
+          <Gear size={16} />
         </Link>
       </div>
     </header>
@@ -306,16 +261,17 @@ function AppTopBar() {
 }
 
 /**
- * Modern Fintech 5-Slot Bottom Navigation Bar pinned inside the 1080x1920 portrait stage,
- * with elevated Manga/Comic Center Scan Struk FAB + pure SVG icons.
+ * Navigasi bawah 5 slot. Bilah ini bagian dari alur kolom (bukan overlay), jadi konten paling
+ * bawah tidak pernah tertutup. Disembunyikan selama keyboard terbuka agar form mendapat ruang penuh.
  */
 function FintechBottomNav() {
   const [drawer, setDrawer] = useState(false);
+  const keyboardOpen = useViewport((s) => s.keyboardOpen);
+  const openSheet = useUI((s) => s.open);
   const loc = useLocation();
 
   useEffect(() => setDrawer(false), [loc.pathname]);
 
-  const isScanActive = loc.pathname === '/scan';
   const isOverview = loc.pathname === '/overview';
   const isSpending = loc.pathname.startsWith('/spending') || loc.pathname === '/budget';
   const isCards =
@@ -328,100 +284,82 @@ function FintechBottomNav() {
 
   const navItemCls = (active: boolean) =>
     clsx(
-      'group relative flex flex-col items-center justify-center gap-0.5 rounded-2xl px-1.5 py-1.5 text-[11px] font-bold transition-all',
+      'flex min-w-0 flex-col items-center justify-center gap-1 text-[11px] font-semibold leading-none transition-colors',
       active ? 'text-accent-strong' : 'text-muted hover:text-fg',
     );
+  const navIconCls = (active: boolean) =>
+    clsx('grid h-7 w-12 place-items-center rounded-full transition-colors', active && 'bg-accent-soft');
 
   return (
     <>
-      <nav aria-label="Navigasi utama" className="absolute inset-x-0 bottom-0 z-40 px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
-        <div className="relative grid grid-cols-5 items-end rounded-[26px] border-[1.5px] border-sky-300/90 bg-surface/95 px-1.5 py-1.5 shadow-[0_4px_0_var(--comic-shadow),0_10px_28px_rgba(14,165,233,0.16)] backdrop-blur-md dark:border-cyan-500/40">
-          {/* Slot 1: Beranda */}
-          <Link to="/overview" className={navItemCls(isOverview)}>
-            <span className={clsx('grid h-7 w-7 place-items-center rounded-xl', isOverview && 'manga-nav-active-icon bg-accent-soft')}>
-              <SvgHome size={20} active={isOverview} />
-            </span>
-            <span>Beranda</span>
-          </Link>
-
-          {/* Slot 2: Transaksi */}
-          <Link to="/spending" className={navItemCls(isSpending)}>
-            <span className={clsx('grid h-7 w-7 place-items-center rounded-xl', isSpending && 'manga-nav-active-icon bg-accent-soft')}>
-              <SvgReceiptList size={20} active={isSpending} />
-            </span>
-            <span>Transaksi</span>
-          </Link>
-
-          {/* Slot 3 (CENTER ELEVATED FAB): Foto / Scan Struk */}
-          <div className="relative flex flex-col items-center">
-            <Link
-              to="/scan"
-              aria-label="Foto atau Scan Struk"
-              className="scan-fab -mt-7 grid h-[54px] w-[54px] place-items-center rounded-full"
-            >
-              <svg
-                className="scan-aura-ring pointer-events-none absolute -inset-1.5 h-[64px] w-[64px] text-sky-400/80"
-                viewBox="0 0 72 72"
-                fill="none"
-                aria-hidden="true"
-              >
-                <circle cx="36" cy="36" r="33" stroke="currentColor" strokeWidth="1.8" strokeDasharray="5 6" />
-              </svg>
-              <SvgScanReceipt size={25} />
+      {!keyboardOpen && (
+        <nav aria-label="Navigasi utama" className="amc-bottomnav">
+          <div className="amc-measure grid h-[62px] grid-cols-5 px-1">
+            <Link to="/overview" className={navItemCls(isOverview)} aria-current={isOverview ? 'page' : undefined}>
+              <span className={navIconCls(isOverview)}><SvgHome size={21} active={isOverview} /></span>
+              Beranda
             </Link>
-            <span className={clsx('mt-2 text-[11px] font-extrabold leading-none', isScanActive ? 'text-accent-strong' : 'text-fg')}>
+            <Link to="/spending" className={navItemCls(isSpending)} aria-current={isSpending ? 'page' : undefined}>
+              <span className={navIconCls(isSpending)}><SvgReceiptList size={21} active={isSpending} /></span>
+              Transaksi
+            </Link>
+            <Link to="/scan" aria-label="Foto atau Scan Struk" className="relative flex flex-col items-center justify-end pb-[9px] text-[11px] font-semibold leading-none text-fg">
+              <span className="scan-fab absolute -top-5 grid h-[58px] w-[58px] place-items-center rounded-full">
+                <SvgScanReceipt size={25} />
+              </span>
               Scan
-            </span>
+            </Link>
+            <Link to="/cards" className={navItemCls(isCards)} aria-current={isCards ? 'page' : undefined}>
+              <span className={navIconCls(isCards)}><SvgWallet size={21} active={isCards} /></span>
+              Kartu
+            </Link>
+            <button type="button" onClick={() => setDrawer(true)} className={navItemCls(drawer)} aria-expanded={drawer}>
+              <span className={navIconCls(drawer)}><SvgMenuGrid size={21} active={drawer} /></span>
+              Menu
+            </button>
           </div>
+        </nav>
+      )}
 
-          {/* Slot 4: Kartu */}
-          <Link to="/cards" className={navItemCls(isCards)}>
-            <span className={clsx('grid h-7 w-7 place-items-center rounded-xl', isCards && 'manga-nav-active-icon bg-accent-soft')}>
-              <SvgWallet size={20} active={isCards} />
-            </span>
-            <span>Kartu</span>
-          </Link>
-
-          {/* Slot 5: Menu (All 24 features drawer) */}
-          <button type="button" onClick={() => setDrawer(true)} className={navItemCls(drawer)}>
-            <span className={clsx('grid h-7 w-7 place-items-center rounded-xl', drawer && 'manga-nav-active-icon bg-accent-soft')}>
-              <SvgMenuGrid size={20} active={drawer} />
-            </span>
-            <span>Menu</span>
-          </button>
-        </div>
-      </nav>
-
-      {/* Full Feature Drawer inside the 1080x1920 stage */}
+      {/* Laci menu: semua fitur */}
       {drawer && (
         <div className="fixed inset-0 z-50 bg-sky-950/30 backdrop-blur-[2px]" onClick={() => setDrawer(false)}>
           <div
-            className="sheet-in manga-panel absolute inset-x-0 bottom-0 max-h-[84%] overflow-y-auto rounded-t-[28px] bg-surface p-5"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu semua fitur"
+            data-scroll-area
+            className="sheet-in amc-measure absolute inset-x-0 bottom-0 max-h-[88%] overflow-y-auto overscroll-contain rounded-t-[24px] border-t border-line bg-surface px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-3 flex items-center justify-between">
-              <Logo />
+            <div data-sticky-header className="sticky top-0 z-10 -mx-4 mb-3 flex items-center justify-between bg-surface px-4 pb-2 pt-4">
+              <span className="text-lg font-bold">Semua fitur</span>
               <button onClick={() => setDrawer(false)} className="icon-btn" aria-label="Tutup menu">
                 <X size={18} />
               </button>
             </div>
-            <div className="mb-4 grid grid-cols-2 gap-2">
-              <Link
-                to="/scan"
-                className="flex items-center gap-2 rounded-2xl border-[1.5px] border-sky-400 bg-gradient-to-br from-sky-400 to-cyan-500 px-3.5 py-3 text-sm font-extrabold text-white shadow-[0_3px_0_#0284c7]"
-              >
-                <SvgScanReceipt size={19} /> Scan Struk
-              </Link>
-              <Link
-                to="/chat"
-                className="flex items-center gap-2 rounded-2xl border-[1.5px] border-sky-300 bg-accent-soft px-3.5 py-3 text-sm font-extrabold text-accent-strong shadow-[0_3px_0_var(--comic-shadow-soft)]"
-              >
-                <SvgChatSpark size={19} /> Chat Catat
-              </Link>
+            <div className="mb-5 grid grid-cols-4 gap-2">
+              {[
+                { label: 'Catat Manual', icon: <SvgPlusCircle size={22} />, onClick: () => { setDrawer(false); openSheet('quick'); } },
+                { label: 'Chat Catat', icon: <SvgChatSpark size={22} />, to: '/chat' },
+                { label: 'Scan Struk', icon: <SvgScanReceipt size={22} />, to: '/scan' },
+                { label: 'Auto-Notif', icon: <BellRing size={21} />, to: '/auto-notif' },
+              ].map((q) => {
+                const body = (
+                  <>
+                    <span className="grid h-12 w-12 place-items-center rounded-2xl bg-accent-soft text-accent-strong">{q.icon}</span>
+                    <span className="text-center text-[12px] font-semibold leading-tight">{q.label}</span>
+                  </>
+                );
+                const cls = 'flex flex-col items-center gap-1.5 rounded-2xl py-1';
+                return q.to
+                  ? <Link key={q.label} to={q.to} className={cls}>{body}</Link>
+                  : <button key={q.label} type="button" onClick={q.onClick} className={cls}>{body}</button>;
+              })}
             </div>
             {NAV.slice(1).map((g) => (
               <div key={g.title} className="mb-3">
-                <div className="mb-1.5 text-xs font-bold uppercase tracking-wider text-muted">{g.title}</div>
+                <div className="mb-2 text-[13px] font-bold text-muted">{g.title}</div>
                 <div className="grid grid-cols-2 gap-2">
                   {g.items.map((it) => (
                     <NavLink
@@ -430,10 +368,8 @@ function FintechBottomNav() {
                       end
                       className={({ isActive }) =>
                         clsx(
-                          'flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold',
-                          isActive
-                            ? 'border-sky-300 bg-nav-active text-accent-strong shadow-[0_2px_0_var(--comic-shadow-soft)]'
-                            : 'border-line/70 bg-surface-2',
+                          'flex min-w-0 items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold',
+                          isActive ? 'border-accent bg-nav-active text-accent-strong' : 'border-transparent bg-surface-2',
                         )
                       }
                     >
@@ -482,13 +418,27 @@ function UpgradeModal() {
   );
 }
 
+/** Beri tahu saat transaksi dari notifikasi HP baru saja masuk. */
+function useAutoNotifToast() {
+  const n = useAutoNotif((s) => s.justAdded);
+  const toast = useToast((s) => s.push);
+  useEffect(() => {
+    if (n === 0) return;
+    toast(n === 1 ? '1 transaksi baru dari notifikasi' : `${n} transaksi baru dari notifikasi`, { badge: 'AUTO', tone: 'sky' });
+    useAutoNotif.getState().clearAnnounce();
+  }, [n, toast]);
+}
+
 export default function Layout() {
+  useAutoNotifToast();
   useTheme();
   useSyncEngine();
   useAppLocks();
-  const { scale, innerH, outerW, outerH, isFullBleed } = useStageScale();
+  useVisualViewport();
   const scrollRef = useRef<HTMLElement>(null);
   const loc = useLocation();
+  const immersive = IMMERSIVE_ROUTES.has(loc.pathname);
+  const isChat = loc.pathname === '/chat';
 
   // Reset scroll to top on route change
   useEffect(() => {
@@ -496,31 +446,33 @@ export default function Layout() {
   }, [loc.pathname]);
 
   return (
-    <div className="amc-viewport-shell">
-      <div
-        className={clsx('amc-stage-outer', isFullBleed && '!shadow-none')}
-        style={{ width: `${outerW}px`, height: `${outerH}px` }}
-        data-target-resolution="1080x1920"
-      >
-        <div
-          className="amc-stage-inner"
-          style={{
-            height: `${innerH}px`,
-            transform: `scale(${scale})`,
-            ['--stage-h' as string]: `${innerH}px`,
-          }}
-        >
-          <AppTopBar />
-          <main ref={scrollRef} className="amc-scroll px-3.5 pb-28 pt-4">
+    <div className="amc-shell">
+      <div className="amc-stage">
+        {!immersive && <AppTopBar />}
+        {isChat ? (
+          // Chat mengatur sendiri header, daftar pesan, dan kolom ketik setinggi layar
+          <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <Outlet />
           </main>
-          <FintechBottomNav />
-          <SheetHost />
-          <UpgradeModal />
-          <MangaToastHost />
-        </div>
+        ) : (
+          <main
+            ref={scrollRef}
+            data-scroll-area
+            className={clsx(
+              'amc-scroll px-4',
+              immersive
+                ? 'pb-[max(1.5rem,env(safe-area-inset-bottom))]'
+                : 'pb-10 pt-4', // 2.5rem: ruang untuk tombol Scan yang menonjol di atas bilah navigasi
+            )}
+          >
+            <Outlet />
+          </main>
+        )}
+        {!immersive && <FintechBottomNav />}
+        <SheetHost />
+        <UpgradeModal />
+        <MangaToastHost />
       </div>
-      {/* Keep click burst outside scaled container so clientX/clientY match pointer 1:1 */}
       <MangaClickFX />
     </div>
   );

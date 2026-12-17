@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { MoreVertical } from 'lucide-react';
 import clsx from 'clsx';
 import { canAdd, uid, useStore } from '../lib/store';
 import { useUI } from '../lib/ui';
 import { formatInput, parseAmount, useMoney } from '../lib/format';
 import { parseChatMessage, type ChatTxDraft } from '../lib/chatParser';
 import { parseReceiptText, runReceiptOcr } from '../lib/receiptParser';
-import { PageHeader, Toggle } from '../components/ui';
+import { BackButton } from '../components/ui';
 import { useToast } from '../components/MangaFX';
 import {
   SvgCamera,
-  SvgChatSpark,
+  SvgReceiptList,
   SvgCheckStamp,
   SvgMic,
   SvgPlusCircle,
@@ -41,7 +42,7 @@ const WELCOME_MSG: ChatMessage = {
     '• "Ngopi Kenangan 28rb pakai QRIS"\n' +
     '• "Makan siang 45rb, parkir 5rb, es teh 8k"\n' +
     '• "Gajian bulan ini masuk 8.5jt ke BCA"\n' +
-    'Atau kirim foto struk langsung lewat tombol kamera di bawah!',
+    'Atau kirim foto struk langsung lewat tombol kamera di bawah.',
   createdAt: new Date().toISOString(),
 };
 
@@ -79,7 +80,13 @@ export default function ChatCapturePage() {
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
 
-  const endRef = useRef<HTMLDivElement>(null);
+  const [inputFocused, setInputFocused] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const feedRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  /** true selama pengguna berada di pesan terbaru; saat membaca riwayat, posisi tidak diganggu. */
+  const stickToEnd = useRef(true);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
@@ -96,9 +103,35 @@ export default function ChatCapturePage() {
     }
   }, [messages]);
 
+  const scrollToEnd = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    const feed = feedRef.current;
+    if (feed) feed.scrollTo({ top: feed.scrollHeight, behavior });
+  }, []);
+
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length, busy]);
+    stickToEnd.current = true;
+    scrollToEnd();
+  }, [messages.length, busy, scrollToEnd]);
+
+  // Keyboard membuka/menutup mengubah tinggi daftar pesan: pesan terbaru tetap terlihat.
+  useEffect(() => {
+    const feed = feedRef.current;
+    if (!feed) return;
+    const ro = new ResizeObserver(() => {
+      if (stickToEnd.current) scrollToEnd();
+    });
+    ro.observe(feed);
+    return () => ro.disconnect();
+  }, [scrollToEnd]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [menuOpen]);
 
   const commitDraftToStore = (draft: ChatTxDraft): string | null => {
     if (draft.amount <= 0) return null;
@@ -119,6 +152,7 @@ export default function ChatCapturePage() {
       adminFee: 0,
       reimbursed: 0,
       tags: ['chat'],
+      source: 'chat',
       createdAt: new Date().toISOString(),
     });
     return id;
@@ -352,52 +386,70 @@ export default function ChatCapturePage() {
     toast('Riwayat chat dibersihkan.', { badge: 'CLEAN!', tone: 'sky' });
   };
 
+  const menuItemCls = 'flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-surface-2';
+
   return (
-    <div className="space-y-4">
-      <PageHeader title="Chat Catat Transaksi">
-        <Link to="/scan" className="btn-ghost text-sm">
-          <SvgScanReceipt size={17} className="text-accent" />
-          Scan Struk
-        </Link>
-        <button type="button" onClick={() => openSheet('tx')} className="btn-ghost text-sm">
-          <SvgPlusCircle size={17} className="text-accent" />
-          Manual
-        </button>
-      </PageHeader>
-
-      {/* Main Comic Chat Container */}
-      <div className="card flex h-[calc(var(--stage-h,768px)-245px)] min-h-[460px] flex-col overflow-hidden">
-        {/* Chat Top Bar with Mascot + Auto-Save Manga Toggle */}
-        <div className="bg-halftone-sky flex flex-wrap items-center justify-between gap-3 border-b-[1.5px] border-line px-4 py-3 sm:px-5">
-          <div className="flex items-center gap-3">
-            <div className="relative grid h-11 w-11 place-items-center overflow-hidden rounded-2xl border-2 border-sky-400 bg-surface p-0.5 shadow-[0_3px_0_var(--comic-shadow)]">
-              <img src="/mascot-head.png" alt="AMC Bot" className="h-full w-full object-contain" />
-              <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-surface bg-emerald-500" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-extrabold">AMC Smart Chat</span>
-                <span className="manga-badge px-2 py-0.5 text-[10px]">
-                  <SvgSparkBurst size={10} /> MULTI-ITEM
-                </span>
-              </div>
-              <p className="text-xs text-muted">Ketik santai seperti chat teman — otomatis jadi rincian transaksi</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5">
-              <span className="text-xs font-bold text-fg">Auto-Simpan</span>
-              <Toggle checked={autoSave} onChange={setAutoSave} label="Auto-Simpan transaksi chat" />
-            </div>
-            <button type="button" onClick={clearChat} className="icon-btn !h-9 !w-9" title="Bersihkan chat">
-              <SvgRefresh size={16} />
-            </button>
-          </div>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className="relative z-30 flex shrink-0 items-center gap-1.5 border-b border-line bg-surface px-2 pb-1.5 pt-[max(0.375rem,env(safe-area-inset-top))]">
+        <BackButton />
+        <div className="relative h-9 w-9 shrink-0 rounded-full bg-accent-soft p-0.5">
+          <img src="/mascot-head.png" alt="" className="h-full w-full object-contain" />
+          <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-surface bg-emerald-500" />
         </div>
+        <h1 className="min-w-0 flex-1 truncate pl-1 text-[16px] font-bold">AMC Smart Chat</h1>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={autoSave}
+          onClick={() => setAutoSave(!autoSave)}
+          className="flex h-11 shrink-0 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-semibold leading-none text-muted"
+        >
+          Auto-Simpan
+          <span className={clsx('relative h-[22px] w-9 rounded-full transition-colors', autoSave ? 'bg-[#0284c7]' : 'bg-slate-400/70 dark:bg-slate-500')}>
+            <span className={clsx('absolute top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-[left]', autoSave ? 'left-4' : 'left-0.5')} />
+          </span>
+        </button>
+        <div ref={menuRef} className="relative shrink-0">
+          <button
+            type="button"
+            aria-label="Menu chat"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((o) => !o)}
+            className="grid h-10 w-9 place-items-center rounded-full hover:bg-surface-2"
+          >
+            <MoreVertical size={20} />
+          </button>
+          {menuOpen && (
+            <div className="absolute right-0 top-11 z-40 w-56 rounded-2xl border border-line bg-surface p-1.5 shadow-xl">
+              <Link to="/scan" className={menuItemCls}>
+                <SvgScanReceipt size={18} className="text-accent-strong" /> Scan struk
+              </Link>
+              <button type="button" className={menuItemCls} onClick={() => { setMenuOpen(false); openSheet('quick'); }}>
+                <SvgPlusCircle size={18} className="text-accent-strong" /> Catat manual
+              </button>
+              <Link to="/spending" className={menuItemCls}>
+                <SvgReceiptList size={18} className="text-accent-strong" /> Semua transaksi
+              </Link>
+              <button type="button" className={clsx(menuItemCls, 'text-danger')} onClick={() => { setMenuOpen(false); clearChat(); }}>
+                <SvgRefresh size={18} /> Reset chat
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
 
-        {/* Chat Messages Feed */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
+      {/* Satu-satunya area yang bergulir; header & kolom ketik selalu di tempat */}
+      <div
+        ref={feedRef}
+        data-scroll-area
+        data-testid="chat-feed"
+        onScroll={(e) => {
+          const f = e.currentTarget;
+          stickToEnd.current = f.scrollHeight - f.scrollTop - f.clientHeight < 80;
+        }}
+        className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-3.5 py-3"
+      >
+        <div className="amc-measure space-y-3.5">
           {messages.map((msg) => {
             const isUser = msg.role === 'user';
             const unsavedCount = msg.drafts?.filter((d) => !d.savedTxId).length ?? 0;
@@ -416,8 +468,8 @@ export default function ChatCapturePage() {
                     className={clsx(
                       'relative rounded-[20px] px-4 py-2.5 text-sm leading-relaxed whitespace-pre-line',
                       isUser
-                        ? 'rounded-br-md border-[1.5px] border-sky-600 bg-gradient-to-br from-sky-400 to-cyan-500 font-medium text-white shadow-[0_3px_0_#0284c7] dark:text-slate-950'
-                        : 'rounded-bl-md border-[1.5px] border-line bg-surface-2 text-fg shadow-[0_3px_0_var(--comic-shadow-soft)]',
+                        ? 'rounded-br-md bg-primary font-medium text-primary-fg'
+                        : 'rounded-bl-md border border-line bg-surface text-fg',
                     )}
                   >
                     {msg.imagePreview && (
@@ -440,10 +492,10 @@ export default function ChatCapturePage() {
                           <div
                             key={d.id}
                             className={clsx(
-                              'rounded-2xl border-[1.5px] bg-surface p-3.5 transition-all',
+                              'rounded-2xl border bg-surface p-3 transition-all',
                               saved
-                                ? 'border-emerald-400 shadow-[0_3px_0_rgba(22,163,74,0.28)]'
-                                : 'border-sky-300 shadow-[0_3px_0_var(--comic-shadow)]',
+                                ? 'border-emerald-500/60'
+                                : 'border-line shadow-sm',
                             )}
                           >
                             {/* Top Row: Type Toggle Badge + Amount + Actions */}
@@ -596,7 +648,7 @@ export default function ChatCapturePage() {
               <div className="grid h-8 w-8 place-items-center overflow-hidden rounded-xl border border-sky-300 bg-accent-soft p-0.5">
                 <img src="/mascot-head.png" alt="AMC" className="h-full w-full object-contain" />
               </div>
-              <div className="flex items-center gap-1.5 rounded-2xl border-[1.5px] border-line bg-surface-2 px-4 py-3 shadow-[0_3px_0_var(--comic-shadow-soft)]">
+              <div className="flex items-center gap-1.5 rounded-2xl border border-line bg-surface px-4 py-3">
                 <span className="manga-dot-1 h-2 w-2 rounded-full bg-sky-500" />
                 <span className="manga-dot-2 h-2 w-2 rounded-full bg-cyan-500" />
                 <span className="manga-dot-3 h-2 w-2 rounded-full bg-sky-400" />
@@ -605,79 +657,80 @@ export default function ChatCapturePage() {
             </div>
           )}
 
-          <div ref={endRef} />
         </div>
+      </div>
 
-        {/* Quick Suggestion Chips */}
-        <div className="flex gap-1.5 overflow-x-auto border-t border-line/70 bg-surface-2/50 px-4 py-2">
+      {/* Contoh kalimat: disembunyikan selama mengetik agar ruang pesan maksimal */}
+      {!inputFocused && (
+        <div className="hscroll shrink-0 gap-2 border-t border-line bg-surface px-3 pt-2" data-testid="chat-chips">
           {QUICK_CHIPS.map((chip) => (
             <button
               key={chip}
               type="button"
               onClick={() => handleSendText(chip)}
-              className="shrink-0 rounded-full border-[1.5px] border-line bg-surface px-3 py-1 text-xs font-bold text-fg shadow-[0_2px_0_var(--comic-shadow-soft)] hover:border-accent hover:bg-accent-soft/50"
+              className="shrink-0 rounded-full bg-surface-2 px-3 py-1.5 text-[13px] font-semibold text-fg hover:bg-accent-soft"
             >
               {chip}
             </button>
           ))}
         </div>
+      )}
 
-        {/* Chat Input Bar */}
-        <form onSubmit={onSubmit} className="flex items-center gap-2 border-t-[1.5px] border-line bg-surface p-3 sm:px-4">
-          <input ref={photoInputRef} type="file" accept="image/*" className="hidden" onChange={onPhotoUpload} />
-
-          <button
-            type="button"
-            onClick={() => photoInputRef.current?.click()}
-            className="icon-btn shrink-0 text-accent-strong"
-            title="Kirim foto struk langsung di chat"
-            disabled={busy}
-          >
-            <SvgCamera size={19} />
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleVoice}
-            className={clsx(
-              'icon-btn shrink-0',
-              listening ? '!border-danger !bg-rose-50 text-danger animate-pulse' : 'text-accent-strong',
-            )}
-            title={listening ? 'Hentikan suara' : 'Dikte transaksi dengan suara'}
-          >
-            <SvgMic size={19} active={listening} />
-          </button>
-
-          <input
-            className="field flex-1 text-sm"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={listening ? 'Mendengarkan suaramu...' : 'Ketik: "Beli kopi 28rb, parkir 5rb"...'}
-            disabled={busy}
-          />
-
-          <button
-            type="submit"
-            disabled={!input.trim() || busy}
-            className="btn-primary shrink-0 !px-4 !py-2.5 text-sm disabled:opacity-50"
-            aria-label="Kirim pesan"
-          >
-            <SvgSend size={17} />
-            <span className="hidden sm:inline">Kirim</span>
-          </button>
-        </form>
-      </div>
-
-      {/* Bottom Helper Hint */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted">
-        <span className="inline-flex items-center gap-1.5">
-          <SvgChatSpark size={14} className="text-accent" />
-          Mendukung singkatan angka: <strong className="text-fg">rb / k / jt / gocap / ceban</strong> & multi-transaksi sekaligus.
-        </span>
-        <Link to="/spending" className="font-bold text-accent-strong hover:underline">
-          Lihat semua transaksi →
-        </Link>
-      </div>
+      <form
+        onSubmit={onSubmit}
+        data-testid="chat-input-bar"
+        className={clsx(
+          'flex shrink-0 items-center gap-1.5 bg-surface px-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2',
+          inputFocused && 'border-t border-line',
+        )}
+      >
+        <input ref={photoInputRef} type="file" accept="image/*" className="hidden" onChange={onPhotoUpload} />
+        <button
+          type="button"
+          onClick={() => photoInputRef.current?.click()}
+          className="grid h-11 w-10 shrink-0 place-items-center rounded-full text-accent-strong hover:bg-surface-2 disabled:opacity-50"
+          aria-label="Kirim foto struk"
+          disabled={busy}
+        >
+          <SvgCamera size={21} />
+        </button>
+        <button
+          type="button"
+          onClick={toggleVoice}
+          className={clsx(
+            'grid h-11 w-10 shrink-0 place-items-center rounded-full hover:bg-surface-2',
+            listening ? 'animate-pulse bg-rose-500/15 text-danger' : 'text-accent-strong',
+          )}
+          aria-label={listening ? 'Hentikan suara' : 'Dikte dengan suara'}
+        >
+          <SvgMic size={21} active={listening} />
+        </button>
+        <input
+          className="field h-11 min-w-0 flex-1 !px-4 !py-0 text-base"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onFocus={() => {
+            stickToEnd.current = true;
+            setInputFocused(true);
+          }}
+          onBlur={() => setInputFocused(false)}
+          enterKeyHint="send"
+          autoComplete="off"
+          aria-label="Tulis transaksi"
+          placeholder={listening ? 'Mendengarkan…' : 'Beli kopi 28rb, parkir 5rb'}
+          disabled={busy}
+        />
+        <button
+          type="submit"
+          // Jangan ambil fokus dari kolom ketik, supaya keyboard tetap terbuka setelah kirim
+          onPointerDown={(e) => e.preventDefault()}
+          disabled={!input.trim() || busy}
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-primary-fg disabled:opacity-45"
+          aria-label="Kirim pesan"
+        >
+          <SvgSend size={19} />
+        </button>
+      </form>
     </div>
   );
 }

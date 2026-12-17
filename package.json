@@ -7,7 +7,11 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "db:migrate": "wrangler d1 migrations apply amc-finance-db --remote",
+    "db:migrate:preview": "wrangler d1 migrations apply amc-finance-db-preview --env preview --remote",
+    "db:migrate:local": "wrangler d1 migrations apply amc-finance-db --local"
   },
   "dependencies": {
     "clsx": "^2.1.1",
@@ -25,9 +29,11 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.94.0",
+    "qrcode-generator": "^1.5.2",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
-    "vite-plugin-pwa": "^2.0.0"
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
   }
 }

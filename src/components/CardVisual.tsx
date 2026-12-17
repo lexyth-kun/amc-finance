@@ -149,7 +149,7 @@ export function CardVisual({
         {!small && (amount !== undefined || card.last4) && (
           <div className="relative z-10 flex items-start justify-end gap-1.5">
             {card.last4 && (
-              <span className="rounded-full bg-slate-950/55 px-2 py-0.5 text-[10px] font-semibold tracking-[0.14em] text-white backdrop-blur-md">
+              <span className="rounded-full bg-slate-950/55 px-2 py-0.5 text-[11px] font-semibold tracking-[0.1em] text-white backdrop-blur-md">
                 •••• {card.last4}
               </span>
             )}

@@ -17,19 +17,20 @@
  * - DELETE /api/sessions/:id
  * - POST   /api/partner/join
  * - POST   /api/partner/leave
+ * - POST   /api/v1/ingest/{notification,heartbeat}   (HP, HMAC)
+ * - *      /api/v1/notifications/*                   (Auto-Catat, butuh sesi)
+ *
+ * Pengaturan lingkungan:
+ * - DB                 binding D1 (wajib untuk Auto-Catat)
+ * - INVITE_CODE        secret, kode undangan pendaftaran
+ * - REGISTRATION_OPEN  "true" membuka pendaftaran untuk umum
  */
 
-interface D1PreparedStatement {
-  bind(...values: unknown[]): D1PreparedStatement;
-  first<T = Record<string, unknown>>(): Promise<T | null>;
-  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
-  run(): Promise<unknown>;
-}
-
-interface D1Database {
-  prepare(query: string): D1PreparedStatement;
-  batch(statements: D1PreparedStatement[]): Promise<unknown[]>;
-}
+import {
+  ApiError, CORS_HEADERS, fromHex, hitThrottle, json, parseJson, randomHex, secretEquals, sha256Hex, throttleCount, toHex,
+  type D1Database,
+} from '../../server/http.ts';
+import { autoNotifMeta, handleIngest, handleNotifications } from '../../server/notifications.ts';
 
 interface KVNamespace {
   get(key: string): Promise<string | null>;
@@ -40,6 +41,8 @@ interface KVNamespace {
 interface Env {
   DB?: D1Database;
   AMC_KV?: KVNamespace;
+  INVITE_CODE?: string;
+  REGISTRATION_OPEN?: string;
 }
 
 interface PagesContext {
@@ -77,39 +80,6 @@ interface VaultRow {
   updated_by: string;
 }
 
-const CORS_HEADERS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  'Cache-Control': 'no-store',
-};
-
-function json(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS_HEADERS },
-  });
-}
-
-function toHex(buf: ArrayBuffer | Uint8Array): string {
-  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-function fromHex(hex: string): Uint8Array {
-  const out = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < out.length; i++) {
-    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  }
-  return out;
-}
-
-function randomHex(byteLen: number): string {
-  const bytes = new Uint8Array(byteLen);
-  crypto.getRandomValues(bytes);
-  return toHex(bytes);
-}
-
 function makePartnerCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const bytes = new Uint8Array(6);
@@ -119,18 +89,11 @@ function makePartnerCode(): string {
   return code;
 }
 
-async function sha256Hex(input: string): Promise<string> {
-  const data = new TextEncoder().encode(input);
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return toHex(digest);
-}
-
 async function hashPassword(password: string, saltHex: string): Promise<string> {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
-  const saltBytes = fromHex(saltHex);
   const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes.buffer as ArrayBuffer, iterations: 100_000 },
+    { name: 'PBKDF2', hash: 'SHA-256', salt: fromHex(saltHex), iterations: 100_000 },
     key,
     256,
   );
@@ -165,7 +128,11 @@ interface StorageAdapter {
   listUserSessions(userId: string): Promise<SessionRow[]>;
   deleteSession(id: string, userId: string): Promise<void>;
   getVault(id: string): Promise<VaultRow | null>;
-  upsertVault(v: VaultRow): Promise<void>;
+  /**
+   * Simpan vault hanya bila versi di server masih `expected` (0 = belum ada).
+   * false berarti perangkat lain sudah menulis lebih dulu; pemanggil wajib menggabungkan dulu.
+   */
+  saveVault(v: VaultRow, expected: number): Promise<boolean>;
 }
 
 let d1Initialized = false;
@@ -209,6 +176,11 @@ function createD1Adapter(db: D1Database): StorageAdapter {
             updated_by TEXT NOT NULL
           )`,
         ),
+        db.prepare(
+          `CREATE TABLE IF NOT EXISTS request_throttle (
+            key TEXT PRIMARY KEY, window_start INTEGER NOT NULL, count INTEGER NOT NULL
+          )`,
+        ),
       ]);
       d1Initialized = true;
     },
@@ -249,19 +221,19 @@ function createD1Adapter(db: D1Database): StorageAdapter {
       await db.prepare('DELETE FROM sessions WHERE id = ? AND user_id = ?').bind(id, userId).run();
     },
     getVault: (id) => db.prepare('SELECT * FROM vaults WHERE id = ?').bind(id).first<VaultRow>(),
-    async upsertVault(v) {
-      await db
-        .prepare(
-          `INSERT INTO vaults (id, owner_user_id, data_json, version, updated_at, updated_by)
-           VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET
-             data_json = excluded.data_json,
-             version = excluded.version,
-             updated_at = excluded.updated_at,
-             updated_by = excluded.updated_by`,
-        )
-        .bind(v.id, v.owner_user_id, v.data_json, v.version, v.updated_at, v.updated_by)
-        .run();
+    async saveVault(v, expected) {
+      const bindings = [v.data_json, v.version, v.updated_at, v.updated_by] as const;
+      const res =
+        expected > 0
+          ? await db
+              .prepare('UPDATE vaults SET data_json = ?, version = ?, updated_at = ?, updated_by = ? WHERE id = ? AND version = ?')
+              .bind(...bindings, v.id, expected)
+              .run()
+          : await db
+              .prepare('INSERT OR IGNORE INTO vaults (data_json, version, updated_at, updated_by, id, owner_user_id) VALUES (?, ?, ?, ?, ?, ?)')
+              .bind(...bindings, v.id, v.owner_user_id)
+              .run();
+      return (res.meta?.changes ?? 0) === 1;
     },
   };
 }
@@ -326,11 +298,21 @@ function createKVAdapter(kv: KVNamespace): StorageAdapter {
       await kv.put(`user_sess:${userId}`, JSON.stringify(keep));
     },
     getVault: (id) => getJson<VaultRow>(`vault:${id}`),
-    async upsertVault(v) {
+    async saveVault(v, expected) {
+      const cur = await getJson<VaultRow>(`vault:${v.id}`);
+      if ((cur?.version ?? 0) !== expected) return false;
       await kv.put(`vault:${v.id}`, JSON.stringify(v));
+      return true;
     },
   };
 }
+
+/** D1 membatasi satu baris 2 MB; beri pesan jelas sebelum database menolak. */
+const MAX_VAULT_CHARS = 1_900_000;
+
+type RegistrationMode = 'open' | 'invite' | 'closed';
+const registrationMode = (env: Env): RegistrationMode =>
+  env.REGISTRATION_OPEN === 'true' ? 'open' : env.INVITE_CODE ? 'invite' : 'closed';
 
 function getStorage(env: Env): StorageAdapter | null {
   if (env.DB) return createD1Adapter(env.DB);
@@ -359,8 +341,13 @@ export async function onRequest(context: PagesContext): Promise<Response> {
         message: 'Cloudflare D1 belum terhubung. Aktifkan D1 database binding `DB` untuk sinkronisasi cloud lintas perangkat.',
       });
     }
-    await store.init();
-    return json({ ok: true, configured: true, driver: store.driver });
+    try {
+      await store.init();
+    } catch (err) {
+      console.error('init failed', err);
+      return json({ ok: false, configured: false, driver: 'unconfigured', message: 'Database belum bisa diakses.' }, 503);
+    }
+    return json({ ok: true, configured: true, driver: store.driver, registration: registrationMode(env), autoNotif: Boolean(env.DB) });
   }
 
   if (!store) {
@@ -375,6 +362,30 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
   try {
     await store.init();
+
+    // HP pengirim notifikasi memakai tanda tangan HMAC, bukan sesi web
+    if (path.startsWith('/api/v1/ingest/')) {
+      if (!env.DB) throw new ApiError(503, 'D1_REQUIRED', 'Auto-Catat membutuhkan Cloudflare D1.');
+      return await handleIngest(request, env.DB, path);
+    }
+
+    const readBody = async <T,>(max: number): Promise<T> => {
+      const raw = await request.text();
+      if (raw.length > max) throw new ApiError(413, 'TOO_LARGE', 'Data terlalu besar untuk disinkronkan. Kurangi foto kartu yang tersimpan.');
+      return parseJson<T>(raw);
+    };
+    const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
+    const ATTEMPT_WINDOW = 15 * 60_000;
+    /** Percobaan gagal per IP / email. Hanya kegagalan yang dihitung. */
+    const guardAttempts = async (scope: string, subject: string, max: number) => {
+      const key = `${scope}:${(await sha256Hex(subject)).slice(0, 32)}`;
+      if (env.DB && (await throttleCount(env.DB, key, ATTEMPT_WINDOW)) >= max) {
+        throw new ApiError(429, 'RATE_LIMITED', 'Terlalu banyak percobaan. Coba lagi dalam 15 menit.');
+      }
+      return async () => {
+        if (env.DB) await hitThrottle(env.DB, key, ATTEMPT_WINDOW);
+      };
+    };
 
     // Helper: authenticate Bearer token
     const authenticate = async () => {
@@ -392,13 +403,23 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
     // POST /api/auth/register
     if (path === '/api/auth/register' && request.method === 'POST') {
-      const body = (await request.json()) as {
+      const body = await readBody<{
         email?: string;
         password?: string;
         name?: string;
         deviceName?: string;
         initialData?: unknown;
-      };
+        inviteCode?: string;
+      }>(MAX_VAULT_CHARS);
+      const mode = registrationMode(env);
+      if (mode === 'closed') return json({ error: 'Pendaftaran akun cloud belum dibuka.', code: 'REGISTRATION_CLOSED' }, 403);
+      if (mode === 'invite') {
+        const failed = await guardAttempts('invite', ip, 10);
+        if (!(await secretEquals((body.inviteCode ?? '').trim(), env.INVITE_CODE!.trim()))) {
+          await failed();
+          return json({ error: 'Kode undangan salah atau belum diisi.', code: 'BAD_INVITE' }, 403);
+        }
+      }
       const email = (body.email ?? '').trim().toLowerCase();
       const password = body.password ?? '';
       const name = (body.name ?? '').trim() || email.split('@')[0] || 'Pengguna AMC';
@@ -434,7 +455,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
         updated_at: now,
         updated_by: name,
       };
-      await store.upsertVault(vault);
+      await store.saveVault(vault, 0);
 
       const rawToken = 'amc_' + randomHex(24);
       const tokenHash = await sha256Hex(rawToken);
@@ -466,18 +487,16 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
     // POST /api/auth/login
     if (path === '/api/auth/login' && request.method === 'POST') {
-      const body = (await request.json()) as {
-        email?: string;
-        password?: string;
-        deviceName?: string;
-      };
+      const body = await readBody<{ email?: string; password?: string; deviceName?: string }>(16_384);
       const email = (body.email ?? '').trim().toLowerCase();
       const password = body.password ?? '';
+      const failedIp = await guardAttempts('login-ip', ip, 30);
+      const failedEmail = await guardAttempts('login-email', email, 10);
       const user = await store.getUserByEmail(email);
-      if (!user) return json({ error: 'Email atau password salah.' }, 401);
-
-      const computed = await hashPassword(password, user.salt);
-      if (computed !== user.password_hash) return json({ error: 'Email atau password salah.' }, 401);
+      if (!user || !(await secretEquals(await hashPassword(password, user.salt), user.password_hash))) {
+        await Promise.all([failedIp(), failedEmail()]);
+        return json({ error: 'Email atau password salah.' }, 401);
+      }
 
       const now = new Date().toISOString();
       const rawToken = 'amc_' + randomHex(24);
@@ -503,7 +522,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
           updated_at: now,
           updated_by: user.name,
         };
-        await store.upsertVault(vault);
+        await store.saveVault(vault, 0);
       }
 
       return json({
@@ -525,6 +544,12 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     const authCtx = await authenticate();
     if (!authCtx) return json({ error: 'Sesi tidak valid atau telah berakhir. Silakan masuk kembali.' }, 401);
     const { user, sess } = authCtx;
+    const owner = { userId: user.id, vaultId: user.shared_vault_id };
+
+    if (path.startsWith('/api/v1/notifications/')) {
+      if (!env.DB) throw new ApiError(503, 'D1_REQUIRED', 'Auto-Catat membutuhkan Cloudflare D1.');
+      return await handleNotifications(request, env.DB, path, owner);
+    }
 
     // POST /api/auth/logout
     if (path === '/api/auth/logout' && request.method === 'POST') {
@@ -542,6 +567,8 @@ export async function onRequest(context: PagesContext): Promise<Response> {
         vaultMeta: vault
           ? { id: vault.id, version: vault.version, updatedAt: vault.updated_at, updatedBy: vault.updated_by }
           : null,
+        // Kegagalan bagian ini (mis. migrasi belum dijalankan) tidak boleh mengganggu login & sinkronisasi.
+        autoNotif: env.DB ? await autoNotifMeta(env.DB, owner).catch(() => null) : null,
       });
     }
 
@@ -566,22 +593,35 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
     // PUT /api/sync
     if (path === '/api/sync' && request.method === 'PUT') {
-      const body = (await request.json()) as { data?: unknown };
-      if (!body || typeof body.data !== 'object' || body.data === null) {
+      const body = await readBody<{ data?: unknown; baseVersion?: number }>(MAX_VAULT_CHARS);
+      if (typeof body.data !== 'object' || body.data === null) {
         return json({ error: 'Payload data sinkronisasi tidak valid.' }, 400);
       }
+      if (!Number.isInteger(body.baseVersion)) {
+        return json({ error: 'Versi aplikasi sudah lama. Muat ulang halaman untuk melanjutkan sinkronisasi.', code: 'CLIENT_OUTDATED' }, 426);
+      }
       const existing = await store.getVault(user.shared_vault_id);
-      const nextVersion = (existing?.version ?? 0) + 1;
-      const now = new Date().toISOString();
+      const expected = existing?.version ?? 0;
       const updated: VaultRow = {
         id: user.shared_vault_id,
         owner_user_id: existing?.owner_user_id ?? user.id,
         data_json: JSON.stringify(body.data),
-        version: nextVersion,
-        updated_at: now,
+        version: expected + 1,
+        updated_at: new Date().toISOString(),
         updated_by: user.name,
       };
-      await store.upsertVault(updated);
+      // Tulis hanya di atas versi yang memang dilihat perangkat ini; selain itu minta perangkat menggabungkan dulu.
+      if (body.baseVersion !== expected || !(await store.saveVault(updated, expected))) {
+        const cur = await store.getVault(user.shared_vault_id);
+        return json(
+          {
+            error: 'Ada perubahan lebih baru dari perangkat lain.',
+            code: 'VERSION_CONFLICT',
+            vault: cur && { id: cur.id, version: cur.version, updatedAt: cur.updated_at, updatedBy: cur.updated_by, data: JSON.parse(cur.data_json) },
+          },
+          409,
+        );
+      }
       return json({
         ok: true,
         vaultMeta: {
@@ -617,7 +657,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
     // POST /api/partner/join
     if (path === '/api/partner/join' && request.method === 'POST') {
-      const body = (await request.json()) as { partnerCode?: string };
+      const body = await readBody<{ partnerCode?: string }>(4096);
       const code = (body.partnerCode ?? '').trim().toUpperCase();
       if (!code) return json({ error: 'Masukkan Kode Pasangan (contoh: AMC-XXXXXX).' }, 400);
       const partner = await store.getUserByPartnerCode(code);
@@ -665,7 +705,11 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
     return json({ error: 'Endpoint tidak ditemukan.' }, 404);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Terjadi kesalahan server.';
-    return json({ error: msg }, 500);
+    if (err instanceof ApiError) return json({ error: err.message, code: err.code }, err.status);
+    console.error('api error', path, err);
+    if (err instanceof Error && /no such table: (notification_|auto_transaction)/.test(err.message)) {
+      return json({ error: 'Tabel Auto-Catat belum dibuat. Jalankan migrasi D1 lebih dulu.', code: 'MIGRATION_REQUIRED' }, 503);
+    }
+    return json({ error: 'Terjadi kesalahan server.', code: 'INTERNAL' }, 500);
   }
 }

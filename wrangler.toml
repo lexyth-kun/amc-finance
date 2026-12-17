@@ -1,3 +1,24 @@
 name = "amc-finance"
 compatibility_date = "2026-01-01"
 pages_build_output_dir = "./dist"
+
+# Database akun, sinkronisasi, dan Auto-Catat. Skema ada di migrations/.
+#   npm run db:migrate          -> produksi
+#   npm run db:migrate:preview  -> preview
+#   npm run db:migrate:local    -> lokal (wrangler pages dev)
+#
+# Pendaftaran akun diatur lewat secret/variabel, bukan di file ini:
+#   INVITE_CODE        kode undangan (npx wrangler pages secret put INVITE_CODE --project-name amc-finance)
+#   REGISTRATION_OPEN  isi "true" bila ingin pendaftaran terbuka untuk umum
+[[d1_databases]]
+binding = "DB"
+database_name = "amc-finance-db"
+database_id = "ac9ddf50-c5dd-4f0d-9811-3f01f535ba51"
+migrations_dir = "migrations"
+
+# Deploy dari branch selain main memakai database terpisah, supaya data uji tidak masuk ke produksi.
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "amc-finance-db-preview"
+database_id = "3b157299-9f70-40dc-8319-af28ff860d7a"
+migrations_dir = "migrations"

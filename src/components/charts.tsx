@@ -55,7 +55,7 @@ export function Bars({ values, labels, height = 120, highlight }: { values: numb
         ))}
       </div>
       {labels && (
-        <div className="mt-1.5 flex gap-[3px] text-[10px] text-muted">
+        <div className="mt-1.5 flex gap-[3px] text-[11px] text-muted">
           {labels.map((l, i) => <div key={i} className="flex-1 text-center">{l}</div>)}
         </div>
       )}

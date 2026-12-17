@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  BarChart3, CalendarDays, Check, Download, Gauge, GitFork, History, MessageSquarePlus, PieChart, PiggyBank, Plus, RotateCcw, Search, Trash2,
+  BarChart3, CalendarDays, Download, Gauge, GitFork, History, MessageSquarePlus, PieChart, PiggyBank, Plus, RotateCcw, Search, Trash2,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useStore } from '../lib/store';
@@ -11,6 +11,8 @@ import type { TxType } from '../lib/types';
 import { Bars, Donut, MonthHeatmap, YearHeatmap } from '../components/charts';
 import { AddButton, EmptyState, MonthSwitcher, PageHeader, PillBtn, PillGroup, Progress, Segmented } from '../components/ui';
 import { SvgChatSpark, SvgScanReceipt } from '../components/icons';
+import { TxRow } from '../components/TxRow';
+import { byNewest } from '../lib/wallets';
 
 type ChartKind = 'donut' | 'heatmap' | 'bar' | 'flow';
 
@@ -23,7 +25,7 @@ export function SpendingPage() {
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  const { transactions, categories, cards, remove, settings } = useStore();
+  const { transactions, categories, remove } = useStore();
   const open = useUI((s) => s.open);
   const money = useMoney();
 
@@ -129,7 +131,7 @@ export function SpendingPage() {
     });
     if (sort === 'amount') return [...arr].sort((a, b) => b.amount - a.amount);
     if (sort === 'oldest') return [...arr].sort((a, b) => a.date.localeCompare(b.date));
-    return [...arr].sort((a, b) => b.date.localeCompare(a.date));
+    return [...arr].sort(byNewest);
   }, [monthAll, search, sort, categories]);
 
   const groupedHistory = historyList.reduce<Record<string, typeof historyList>>((acc, t) => {
@@ -148,7 +150,7 @@ export function SpendingPage() {
 
   return (
     <div>
-      <PageHeader title="Pengeluaran">
+      <PageHeader title="Transaksi">
         <MonthSwitcher
           value={month}
           onChange={setMonth}
@@ -184,7 +186,7 @@ export function SpendingPage() {
         <button className="icon-btn" title="Quick Add (Tempel SMS Bank)" onClick={() => open('quickAdd')}>
           <MessageSquarePlus size={17} />
         </button>
-        <AddButton onClick={() => open('tx')} title="Tambah Transaksi" />
+        <AddButton onClick={() => open('quick')} title="Catat transaksi" />
       </PageHeader>
 
       {transactions.length === 0 ? (
@@ -199,7 +201,7 @@ export function SpendingPage() {
           <Link to="/chat" className="btn-ghost">
             <SvgChatSpark size={17} className="text-accent" /> Catat via Chat
           </Link>
-          <button className="btn-ghost" onClick={() => open('tx')}>
+          <button className="btn-ghost" onClick={() => open('quick')}>
             <Plus size={16} /> Tambah Manual
           </button>
         </EmptyState>
@@ -432,7 +434,7 @@ export function SpendingPage() {
               </div>
             ) : (
               Object.entries(groupedHistory).map(([dt, list]) => {
-                const dayNet = list.reduce((a, t) => a + (t.type === 'income' ? t.amount : -t.amount), 0);
+                const dayNet = list.filter((t) => !t.exclude).reduce((a, t) => a + (t.type === 'income' ? t.amount : -(t.amount + (t.adminFee || 0))), 0);
                 return (
                   <div key={dt}>
                     <div className="mb-1.5 flex justify-between px-1 text-xs font-semibold text-muted">
@@ -440,61 +442,13 @@ export function SpendingPage() {
                       <span className="num">{money(dayNet, { sign: true })}</span>
                     </div>
                     <div className="card divide-y divide-line overflow-hidden">
-                      {list.map((t) => {
-                        const cat = categories.find((c) => c.id === t.categoryId);
-                        const card = cards.find((c) => c.id === t.cardId);
-                        const checked = selectedIds.includes(t.id);
-                        return (
-                          <button
-                            key={t.id}
-                            onClick={() => (selectMode ? toggleSelect(t.id) : open('tx', t.id))}
-                            className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-surface-2"
-                          >
-                            <div className="flex min-w-0 items-center gap-3">
-                              {selectMode ? (
-                                <span
-                                  className={clsx(
-                                    'grid h-6 w-6 shrink-0 place-items-center rounded-full border',
-                                    checked ? 'border-accent bg-accent text-white' : 'border-line',
-                                  )}
-                                >
-                                  {checked && <Check size={13} />}
-                                </span>
-                              ) : (
-                                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-surface-2 text-lg">
-                                  {cat?.icon ?? '💸'}
-                                </span>
-                              )}
-                              <div className="min-w-0">
-                                <div className="truncate text-[15px] font-semibold">
-                                  {t.note || cat?.name || 'Transaksi'}
-                                </div>
-                                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                                  <span>{cat?.name}</span>
-                                  <span>· {card ? card.name || card.bank : 'Tunai'}</span>
-                                  {t.pending && <span className="rounded bg-amber-500/15 px-1.5 text-[10px] font-semibold text-warn">Pending</span>}
-                                  {t.reimbursed > 0 && <span className="rounded bg-accent-soft px-1.5 text-[10px] font-semibold text-accent-strong">Reimburse</span>}
-                                  {t.tags.map((tg) => (
-                                    <span key={tg} className="rounded bg-surface-2 px-1.5 text-[10px]">#{tg}</span>
-                                  ))}
-                                </div>
-                              </div>
-                            </div>
-                            <div
-                              className={clsx(
-                                'num shrink-0 text-[15px] font-bold',
-                                settings.colorCode
-                                  ? t.type === 'expense'
-                                    ? 'text-danger'
-                                    : 'text-success'
-                                  : '',
-                              )}
-                            >
-                              {money(t.type === 'expense' ? -(t.amount + (t.adminFee || 0)) : t.amount, { sign: true })}
-                            </div>
-                          </button>
-                        );
-                      })}
+                      {list.map((t) => (
+                        <TxRow
+                          key={t.id}
+                          t={t}
+                          select={selectMode ? { checked: selectedIds.includes(t.id), toggle: () => toggleSelect(t.id) } : undefined}
+                        />
+                      ))}
                     </div>
                   </div>
                 );

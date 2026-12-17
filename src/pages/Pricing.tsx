@@ -58,7 +58,7 @@ export default function PricingPage() {
           )}
         >
           {EARLY_ACCESS && (
-            <span className="absolute -top-3 left-6 rounded-full bg-accent px-3 py-0.5 text-[11px] font-bold text-white">
+            <span className="absolute -top-3 left-6 rounded-full bg-primary px-3 py-0.5 text-[11px] font-bold text-primary-fg">
               Aktif Sekarang · Gratis
             </span>
           )}

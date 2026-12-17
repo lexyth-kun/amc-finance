@@ -60,6 +60,8 @@ interface Data {
   budgets: Record<string, MonthBudget>;
   settings: Settings;
   plan: Plan;
+  /** Nomor urut Auto-Catat terakhir yang sudah diterapkan ke `transactions`. */
+  autoCursor: number;
 }
 
 type Collection = 'cards' | 'transactions' | 'categories' | 'bills' | 'assets' | 'goals' | 'mortgages' | 'installments' | 'loans';
@@ -80,6 +82,7 @@ const initial: Data = {
   cards: [], transactions: [], categories: DEFAULT_CATEGORIES, bills: [], assets: [], goals: [],
   mortgages: [], installments: [], loans: [], budgets: {}, settings: DEFAULT_SETTINGS,
   plan: { tier: 'free', purchasedAt: null },
+  autoCursor: 0,
 };
 
 export const useStore = create<Data & Actions>()(
@@ -93,7 +96,13 @@ export const useStore = create<Data & Actions>()(
       },
       update: (c, id, patch) =>
         set((s) => ({ [c]: (s[c] as { id: string }[]).map((x) => (x.id === id ? { ...x, ...patch } : x)) }) as Partial<Data>),
-      remove: (c, id) => set((s) => ({ [c]: (s[c] as { id: string }[]).filter((x) => x.id !== id) }) as Partial<Data>),
+      remove: (c, id) =>
+        set((s) => {
+          // Pindah saldo terdiri dari beberapa baris yang saling mengimbangi: hapus semuanya sekaligus.
+          const group = c === 'transactions' ? s.transactions.find((t) => t.id === id)?.transferId : undefined;
+          if (group) return { transactions: s.transactions.filter((t) => t.transferId !== group) };
+          return { [c]: (s[c] as { id: string }[]).filter((x) => x.id !== id) } as Partial<Data>;
+        }),
       setBudget: (month, b) => set((s) => ({ budgets: { ...s.budgets, [month]: b } })),
       setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
       setPlan: (plan) => set({ plan }),

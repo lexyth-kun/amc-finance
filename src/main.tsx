@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import { useStore } from './lib/store.ts'
+import { useUI } from './lib/ui.ts'
+import { isTextEntry } from './lib/viewport.ts'
 
 // Upgrade any earlier demo cards in localStorage so World Card Designs show up automatically
 ;(() => {
@@ -22,11 +24,25 @@ import { useStore } from './lib/store.ts'
 
 // Auto-reload when a new Cloudflare/GitHub deployment updates the PWA Service Worker
 if ('serviceWorker' in navigator) {
+  // Kunjungan pertama juga memicu controllerchange; itu bukan pembaruan, jadi tidak perlu muat ulang.
+  let hadController = Boolean(navigator.serviceWorker.controller)
   let refreshing = false
   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) {
+      hadController = true
+      return
+    }
     if (refreshing) return
     refreshing = true
-    window.location.reload()
+    // Jangan muat ulang saat pengguna sedang mengisi form; tunggu selesai atau aplikasi ditinggal.
+    const busy = () =>
+      document.visibilityState === 'visible' &&
+      (useUI.getState().sheet !== null || document.querySelector('[role="dialog"]') !== null || isTextEntry(document.activeElement))
+    const tryReload = () => {
+      if (busy()) window.setTimeout(tryReload, 1500)
+      else window.location.reload()
+    }
+    tryReload()
   })
   window.addEventListener('load', () => {
     navigator.serviceWorker.getRegistration().then((reg) => {

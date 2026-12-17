@@ -2,6 +2,10 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { useEffect } from 'react';
 import { useStore } from './store';
+import { guessCategoryId } from './receiptParser';
+import { applyOps, type FeedOp } from './autoFeed';
+import { useAutoNotif } from './autoNotif';
+import { countUserRecords, mergeVault, withoutDemo, type VaultData } from './vaultMerge';
 
 export interface AccountUser {
   id: string;
@@ -25,20 +29,8 @@ export interface DeviceSession {
 export type SyncDriver = 'd1' | 'kv' | 'local-server' | 'indexeddb' | 'checking';
 export type SyncStatus = 'idle' | 'pending' | 'syncing' | 'synced' | 'offline' | 'error';
 
-interface VaultSnapshot {
-  cards: unknown[];
-  transactions: unknown[];
-  categories: unknown[];
-  bills: unknown[];
-  assets: unknown[];
-  goals: unknown[];
-  mortgages: unknown[];
-  installments: unknown[];
-  loans: unknown[];
-  budgets: Record<string, unknown>;
-  settings: Record<string, unknown>;
-  plan: Record<string, unknown>;
-}
+type VaultSnapshot = VaultData;
+export type RegistrationMode = 'open' | 'invite' | 'closed';
 
 function detectDeviceName(): string {
   if (typeof navigator === 'undefined') return 'Perangkat Web';
@@ -81,12 +73,16 @@ export function extractStoreSnapshot(): VaultSnapshot {
     budgets: s.budgets as unknown as Record<string, unknown>,
     settings: s.settings as unknown as Record<string, unknown>,
     plan: s.plan as unknown as Record<string, unknown>,
+    autoCursor: s.autoCursor ?? 0,
   };
 }
 
 let isApplyingRemote = false;
+/** Naik setiap kali pengguna mengubah data; dipakai untuk tahu apakah ada perubahan baru selama push berjalan. */
+let localRevision = 0;
 
 function applyStoreSnapshot(data: unknown) {
+  // Pelanggan store dipanggil sinkron di dalam set(), jadi penanda ini cukup hidup selama blok ini.
   isApplyingRemote = true;
   try {
     useStore.getState().reset();
@@ -94,9 +90,7 @@ function applyStoreSnapshot(data: unknown) {
       useStore.getState().importData(data as Parameters<ReturnType<typeof useStore.getState>['importData']>[0]);
     }
   } finally {
-    setTimeout(() => {
-      isApplyingRemote = false;
-    }, 50);
+    isApplyingRemote = false;
   }
 }
 
@@ -162,6 +156,65 @@ async function idbPut(storeName: 'accounts' | 'vaults', val: unknown): Promise<v
   });
 }
 
+/* ---------------- Base sinkronisasi & cadangan otomatis ---------------- */
+
+const BASE = 'base:';
+const BACKUP = 'backup:';
+const MAX_BACKUPS = 5;
+
+/** Isi vault terakhir yang pasti sama dengan server; acuan penggabungan 3 arah. */
+const saveBase = (vaultId: string, version: number, data: VaultSnapshot) =>
+  idbPut('vaults', { id: BASE + vaultId, ownerUserId: '', data, version, updatedAt: new Date().toISOString(), updatedBy: '' } satisfies IdbVaultRecord).catch(() => undefined);
+const loadBase = (vaultId: string) => idbGet<IdbVaultRecord>('vaults', BASE + vaultId).catch(() => null);
+
+async function idbVaults(): Promise<IdbVaultRecord[]> {
+  const db = await openAccountIdb();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction('vaults', 'readonly').objectStore('vaults').getAll();
+    req.onsuccess = () => resolve((req.result as IdbVaultRecord[]) ?? []);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export interface LocalBackup {
+  id: string;
+  createdAt: string;
+  reason: string;
+  records: number;
+  data: VaultSnapshot;
+}
+
+export async function listBackups(): Promise<LocalBackup[]> {
+  const all = await idbVaults().catch(() => []);
+  return all
+    .filter((v) => v.id.startsWith(BACKUP))
+    .map((v) => ({ id: v.id, createdAt: v.updatedAt, reason: v.updatedBy, records: countUserRecords(v.data), data: v.data }))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/** Simpan salinan data perangkat ini sebelum diganti oleh data akun. */
+async function backupLocal(reason: string): Promise<void> {
+  const data = extractStoreSnapshot();
+  if (countUserRecords(data) === 0) return;
+  const now = new Date().toISOString();
+  try {
+  await idbPut('vaults', { id: BACKUP + now, ownerUserId: '', data, version: 1, updatedAt: now, updatedBy: reason } satisfies IdbVaultRecord);
+  const old = (await listBackups()).slice(MAX_BACKUPS);
+  if (old.length) {
+    const db = await openAccountIdb();
+    const store = db.transaction('vaults', 'readwrite').objectStore('vaults');
+    for (const b of old) store.delete(b.id);
+  }
+  } catch {
+    // Penyimpanan browser diblokir (mode privat): lanjutkan tanpa cadangan.
+  }
+}
+
+/** Gabungkan kembali sebuah cadangan ke data sekarang. Tidak menghapus apa pun. */
+export function restoreBackup(b: LocalBackup) {
+  useStore.getState().importData(mergeVault(null, b.data, extractStoreSnapshot()) as never);
+}
+
 function toHex(buf: ArrayBuffer | Uint8Array): string {
   const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -211,11 +264,17 @@ interface AuthSyncState {
   dirty: boolean;
   error: string | null;
   sessions: DeviceSession[];
+  /** Cara mendaftar akun cloud menurut server. */
+  registration: RegistrationMode;
+  /** Sesi cloud tidak berlaku lagi; data lokal tetap aman, pengguna perlu masuk ulang. */
+  sessionExpired: boolean;
 
   checkHealth: () => Promise<SyncDriver>;
   setCustomApiUrl: (url: string) => Promise<void>;
-  register: (opts: { name: string; email: string; password: string; keepCurrentData?: boolean }) => Promise<void>;
-  login: (opts: { email: string; password: string }) => Promise<void>;
+  register: (opts: { name: string; email: string; password: string; inviteCode?: string; keepCurrentData?: boolean }) => Promise<void>;
+  login: (opts: { email: string; password: string; mergeLocal?: boolean }) => Promise<void>;
+  /** Ambil transaksi Auto-Catat yang belum diterapkan. Mengembalikan jumlah transaksi baru. */
+  pullAutoFeed: () => Promise<number>;
   logout: (clearWorkspace?: boolean) => Promise<void>;
   pushNow: () => Promise<void>;
   pullNow: () => Promise<void>;
@@ -241,10 +300,80 @@ export const useAuthSync = create<AuthSyncState>()(
         return fetch(`${apiBase()}${path}`, { ...init, headers });
       };
 
+      const probeCloud = async (): Promise<SyncDriver> => {
+        try {
+          const res = await fetch(`${apiBase()}/api/health`, { cache: 'no-store' });
+          if (res.ok) {
+            const data = (await res.json()) as { configured?: boolean; driver?: string; registration?: RegistrationMode };
+            if (data.configured && (data.driver === 'd1' || data.driver === 'kv' || data.driver === 'local-server')) {
+              set({ registration: data.registration ?? 'open' });
+              return data.driver;
+            }
+          }
+        } catch {
+          // tidak ada jaringan / API: pakai database perangkat
+        }
+        return 'indexeddb';
+      };
+
+      let pushing: Promise<void> | null = null;
+
+      const pushCloud = async () => {
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const { user, token, vaultVersion } = get();
+          if (!user || !token) return;
+          const revision = localRevision;
+          const snapshot = extractStoreSnapshot();
+          let res: Response;
+          try {
+            res = await apiFetch('/api/sync', { method: 'PUT', body: JSON.stringify({ data: snapshot, baseVersion: vaultVersion }) });
+          } catch {
+            set({ status: 'offline', dirty: true });
+            return;
+          }
+          const payload = await res.json().catch(() => ({}));
+          if (get().token !== token) return; // pengguna keluar / berganti akun selama menunggu
+
+          if (res.ok) {
+            await saveBase(user.sharedVaultId, payload.vaultMeta.version, snapshot);
+            const changed = localRevision !== revision;
+            set({
+              status: changed ? 'pending' : 'synced', dirty: changed, error: null, vaultVersion: payload.vaultMeta.version,
+              lastSyncedAt: payload.vaultMeta.updatedAt, lastSyncedBy: payload.vaultMeta.updatedBy,
+            });
+            if (!changed) return;
+            continue;
+          }
+          if (res.status === 409 && payload.vault) {
+            // Perangkat lain menyimpan lebih dulu: gabungkan, lalu kirim ulang di atas versi terbaru.
+            const base = await loadBase(user.sharedVaultId);
+            applyStoreSnapshot(mergeVault(base?.version === vaultVersion ? base.data : null, extractStoreSnapshot(), payload.vault.data, 'local'));
+            await saveBase(user.sharedVaultId, payload.vault.version, payload.vault.data);
+            set({ vaultVersion: payload.vault.version, dirty: true });
+            continue;
+          }
+          if (res.status === 401) {
+            set({ status: 'error', sessionExpired: true, dirty: true, error: 'Sesi berakhir. Masuk lagi untuk melanjutkan sinkronisasi; data di perangkat ini aman.' });
+            return;
+          }
+          set({ status: 'error', dirty: true, error: payload.error ?? 'Gagal menyinkronkan ke server.' });
+          return;
+        }
+      };
+
+      /** Data akun perangkat (IndexedDB) lama dengan email & password yang sama, bila ada. */
+      const matchDeviceAccount = async (email: string, password: string) => {
+        const acc = await idbGet<IdbAccountRecord>('accounts', email).catch(() => null);
+        if (!acc || (await hashPwBrowser(password, acc.salt)) !== acc.passwordHash) return null;
+        return { acc, vault: await idbGet<IdbVaultRecord>('vaults', acc.user.sharedVaultId) };
+      };
+
       return {
         token: null,
         sessionId: null,
         user: null,
+        registration: 'invite',
+        sessionExpired: false,
         driver: 'checking',
         cloudConfigured: false,
         customApiUrl: '',
@@ -257,20 +386,11 @@ export const useAuthSync = create<AuthSyncState>()(
         sessions: [],
 
         checkHealth: async () => {
-          try {
-            const res = await fetch(`${apiBase()}/api/health`, { cache: 'no-store' });
-            if (res.ok) {
-              const data = (await res.json()) as { configured?: boolean; driver?: string };
-              if (data.configured && (data.driver === 'd1' || data.driver === 'kv' || data.driver === 'local-server')) {
-                set({ driver: data.driver, cloudConfigured: true });
-                return data.driver;
-              }
-            }
-          } catch {
-            // fallback to indexeddb
-          }
-          set({ driver: 'indexeddb', cloudConfigured: false });
-          return 'indexeddb';
+          const cloud = await probeCloud();
+          // Akun perangkat lama tetap memakai database perangkat sampai pengguna memindahkannya ke cloud.
+          const driver = get().token?.startsWith('idb_') ? 'indexeddb' : cloud;
+          set({ driver, cloudConfigured: cloud !== 'indexeddb' });
+          return driver;
         },
 
         setCustomApiUrl: async (url: string) => {
@@ -278,7 +398,7 @@ export const useAuthSync = create<AuthSyncState>()(
           await get().checkHealth();
         },
 
-        register: async ({ name, email, password, keepCurrentData = true }) => {
+        register: async ({ name, email, password, inviteCode, keepCurrentData = true }) => {
           set({ status: 'syncing', error: null });
           const cleanEmail = email.trim().toLowerCase();
           const cleanName = name.trim() || cleanEmail.split('@')[0] || 'Pengguna AMC';
@@ -291,13 +411,13 @@ export const useAuthSync = create<AuthSyncState>()(
             throw new Error('Password minimal 6 karakter.');
           }
 
-          if (!keepCurrentData) {
-            applyStoreSnapshot({});
-          }
-          const initialData = extractStoreSnapshot();
-          const activeDriver = await get().checkHealth();
+          const activeDriver = await probeCloud();
+          let initialData = keepCurrentData ? extractStoreSnapshot() : null;
 
           if (activeDriver !== 'indexeddb') {
+            // Akun perangkat lama dengan email yang sama ikut dipindahkan ke cloud.
+            const old = keepCurrentData && get().user?.email !== cleanEmail ? await matchDeviceAccount(cleanEmail, password) : null;
+            if (old?.vault && initialData) initialData = mergeVault(null, initialData, old.vault.data);
             const res = await apiFetch('/api/auth/register', {
               method: 'POST',
               body: JSON.stringify({
@@ -305,7 +425,8 @@ export const useAuthSync = create<AuthSyncState>()(
                 password,
                 name: cleanName,
                 deviceName: detectDeviceName(),
-                initialData,
+                inviteCode: inviteCode?.trim(),
+                initialData: initialData ?? {},
               }),
             });
             const payload = await res.json();
@@ -313,15 +434,10 @@ export const useAuthSync = create<AuthSyncState>()(
               set({ status: 'error', error: payload.error ?? 'Gagal mendaftar.' });
               throw new Error(payload.error ?? 'Gagal mendaftar.');
             }
-            // Mirror vault locally in IndexedDB as offline cache
-            await idbPut('vaults', {
-              id: payload.vault.id,
-              ownerUserId: payload.user.id,
-              data: initialData,
-              version: payload.vault.version,
-              updatedAt: payload.vault.updatedAt,
-              updatedBy: payload.user.name,
-            } satisfies IdbVaultRecord);
+            // Data lokal baru diubah setelah server memastikan akun berhasil dibuat.
+            if (!initialData) await backupLocal('Sebelum daftar akun baru');
+            applyStoreSnapshot(initialData ?? {});
+            await saveBase(payload.user.sharedVaultId, payload.vault.version, extractStoreSnapshot());
 
             set({
               token: payload.token,
@@ -335,6 +451,7 @@ export const useAuthSync = create<AuthSyncState>()(
               lastSyncedBy: payload.vault.updatedBy,
               dirty: false,
               error: null,
+              sessionExpired: false,
             });
             return;
           }
@@ -345,6 +462,11 @@ export const useAuthSync = create<AuthSyncState>()(
             const msg = 'Email ini sudah terdaftar di database perangkat ini. Silakan Masuk (Login).';
             set({ status: 'error', error: msg });
             throw new Error(msg);
+          }
+          if (!initialData) {
+            await backupLocal('Sebelum daftar akun baru');
+            applyStoreSnapshot({});
+            initialData = extractStoreSnapshot();
           }
           const now = new Date().toISOString();
           const userId = 'usr_' + randomHex(8);
@@ -383,10 +505,10 @@ export const useAuthSync = create<AuthSyncState>()(
           });
         },
 
-        login: async ({ email, password }) => {
+        login: async ({ email, password, mergeLocal = true }) => {
           set({ status: 'syncing', error: null });
           const cleanEmail = email.trim().toLowerCase();
-          const activeDriver = await get().checkHealth();
+          const activeDriver = await probeCloud();
 
           if (activeDriver !== 'indexeddb') {
             const res = await apiFetch('/api/auth/login', {
@@ -399,18 +521,34 @@ export const useAuthSync = create<AuthSyncState>()(
             });
             const payload = await res.json();
             if (!res.ok) {
-              set({ status: 'error', error: payload.error ?? 'Gagal masuk.' });
-              throw new Error(payload.error ?? 'Gagal masuk.');
+              // Belum ada di cloud, tetapi akunnya ada di perangkat ini: tetap bisa masuk, lalu dipindahkan.
+              const old = res.status === 401 ? await matchDeviceAccount(cleanEmail, password) : null;
+              if (!old) {
+                set({ status: 'error', error: payload.error ?? 'Gagal masuk.' });
+                throw new Error(payload.error ?? 'Gagal masuk.');
+              }
+              await backupLocal('Sebelum masuk akun perangkat');
+              applyStoreSnapshot(old.vault?.data ?? {});
+              set({
+                token: 'idb_' + randomHex(16), sessionId: 'ses_local', user: old.acc.user, driver: 'indexeddb', cloudConfigured: true,
+                status: 'synced', vaultVersion: old.vault?.version ?? 1, lastSyncedAt: old.vault?.updatedAt ?? null,
+                lastSyncedBy: old.vault?.updatedBy ?? old.acc.user.name, dirty: false, error: null, sessionExpired: false,
+              });
+              return;
             }
-            applyStoreSnapshot(payload.vault?.data ?? {});
-            await idbPut('vaults', {
-              id: payload.vault.id,
-              ownerUserId: payload.user.id,
-              data: payload.vault?.data ?? extractStoreSnapshot(),
-              version: payload.vault.version,
-              updatedAt: payload.vault.updatedAt,
-              updatedBy: payload.vault.updatedBy,
-            } satisfies IdbVaultRecord);
+            // Data perangkat ini dicadangkan, lalu digabung ke akun (tidak pernah langsung dibuang).
+            const remote = payload.vault?.data ?? {};
+            const local = withoutDemo(extractStoreSnapshot());
+            const base = await loadBase(payload.user.sharedVaultId);
+            const resuming = get().user?.id === payload.user.id; // masuk ulang setelah sesi berakhir
+            const merge = resuming || (mergeLocal && countUserRecords(local) > 0);
+            await backupLocal('Sebelum masuk akun');
+            applyStoreSnapshot(
+              merge
+                ? mergeVault(resuming && base?.version === get().vaultVersion ? base.data : null, local, remote, resuming ? 'local' : 'remote')
+                : remote,
+            );
+            await saveBase(payload.user.sharedVaultId, payload.vault.version, remote);
 
             set({
               token: payload.token,
@@ -422,9 +560,11 @@ export const useAuthSync = create<AuthSyncState>()(
               vaultVersion: payload.vault.version,
               lastSyncedAt: payload.vault.updatedAt,
               lastSyncedBy: payload.vault.updatedBy,
-              dirty: false,
+              dirty: merge,
               error: null,
+              sessionExpired: false,
             });
+            if (merge) await get().pushNow();
             return;
           }
 
@@ -436,6 +576,7 @@ export const useAuthSync = create<AuthSyncState>()(
             throw new Error(msg);
           }
           const vault = await idbGet<IdbVaultRecord>('vaults', acc.user.sharedVaultId);
+          await backupLocal('Sebelum masuk akun');
           applyStoreSnapshot(vault?.data ?? {});
           const now = new Date().toISOString();
           set({
@@ -469,9 +610,13 @@ export const useAuthSync = create<AuthSyncState>()(
             }
           }
           if (clearWorkspace) {
+            // Perubahan yang belum sempat terkirim (offline / sesi habis) tidak boleh ikut terhapus.
+            if (get().dirty) await backupLocal('Belum tersinkron saat keluar');
             applyStoreSnapshot({});
           }
+          useAutoNotif.setState({ reviewCount: 0 });
           set({
+            sessionExpired: false,
             token: null,
             sessionId: null,
             user: null,
@@ -489,54 +634,16 @@ export const useAuthSync = create<AuthSyncState>()(
           const { user, token, driver } = get();
           if (!user || !token) return;
           set({ status: 'syncing', error: null });
-          const snapshot = extractStoreSnapshot();
-
           if (driver !== 'indexeddb') {
-            try {
-              const res = await apiFetch('/api/sync', {
-                method: 'PUT',
-                body: JSON.stringify({ data: snapshot }),
-              });
-              const payload = await res.json();
-              if (!res.ok) {
-                set({ status: 'error', error: payload.error ?? 'Gagal menyinkronkan ke server.' });
-                return;
-              }
-              await idbPut('vaults', {
-                id: payload.vaultMeta.id,
-                ownerUserId: user.id,
-                data: snapshot,
-                version: payload.vaultMeta.version,
-                updatedAt: payload.vaultMeta.updatedAt,
-                updatedBy: payload.vaultMeta.updatedBy,
-              } satisfies IdbVaultRecord);
-
-              set({
-                status: 'synced',
-                vaultVersion: payload.vaultMeta.version,
-                lastSyncedAt: payload.vaultMeta.updatedAt,
-                lastSyncedBy: payload.vaultMeta.updatedBy,
-                dirty: false,
-                error: null,
-              });
-              return;
-            } catch {
-              // Save offline in IndexedDB and mark offline
-              const now = new Date().toISOString();
-              await idbPut('vaults', {
-                id: user.sharedVaultId,
-                ownerUserId: user.id,
-                data: snapshot,
-                version: get().vaultVersion + 1,
-                updatedAt: now,
-                updatedBy: user.name,
-              } satisfies IdbVaultRecord);
-              set({ status: 'offline', dirty: true, lastSyncedAt: now });
-              return;
-            }
+            // Satu push pada satu waktu; perubahan yang masuk selama push diulang di dalam pushCloud.
+            pushing ??= pushCloud().finally(() => {
+              pushing = null;
+            });
+            return pushing;
           }
 
           // IndexedDB per-account save
+          const snapshot = extractStoreSnapshot();
           const existing = await idbGet<IdbVaultRecord>('vaults', user.sharedVaultId);
           const nextVer = (existing?.version ?? get().vaultVersion) + 1;
           const now = new Date().toISOString();
@@ -568,27 +675,28 @@ export const useAuthSync = create<AuthSyncState>()(
               const res = await apiFetch('/api/sync', { method: 'GET' });
               const payload = await res.json();
               if (!res.ok) {
-                set({ status: 'error', error: payload.error ?? 'Gagal mengambil data dari cloud.' });
+                set({ status: 'error', sessionExpired: res.status === 401, error: payload.error ?? 'Gagal mengambil data dari cloud.' });
                 return;
               }
               if (payload.vault) {
-                applyStoreSnapshot(payload.vault.data);
-                await idbPut('vaults', {
-                  id: payload.vault.id,
-                  ownerUserId: user.id,
-                  data: payload.vault.data,
-                  version: payload.vault.version,
-                  updatedAt: payload.vault.updatedAt,
-                  updatedBy: payload.vault.updatedBy,
-                } satisfies IdbVaultRecord);
+                // Perubahan lokal yang belum terkirim digabung, bukan ditimpa.
+                const wasDirty = get().dirty;
+                const base = wasDirty ? await loadBase(user.sharedVaultId) : null;
+                applyStoreSnapshot(
+                  wasDirty
+                    ? mergeVault(base?.version === get().vaultVersion ? base.data : null, extractStoreSnapshot(), payload.vault.data, 'local')
+                    : payload.vault.data,
+                );
+                await saveBase(user.sharedVaultId, payload.vault.version, payload.vault.data);
                 set({
-                  status: 'synced',
+                  status: wasDirty ? 'pending' : 'synced',
                   vaultVersion: payload.vault.version,
                   lastSyncedAt: payload.vault.updatedAt,
                   lastSyncedBy: payload.vault.updatedBy,
-                  dirty: false,
+                  dirty: wasDirty,
                   error: null,
                 });
+                if (wasDirty) await get().pushNow();
               }
               return;
             } catch {
@@ -610,10 +718,35 @@ export const useAuthSync = create<AuthSyncState>()(
           }
         },
 
+        pullAutoFeed: async () => {
+          let added = 0;
+          for (let page = 0; page < 20; page++) {
+            const { token, driver } = get();
+            if (!token || driver !== 'd1') break;
+            const cursor = useStore.getState().autoCursor ?? 0;
+            const res = await apiFetch(`/api/v1/notifications/feed?after=${cursor}`).catch(() => null);
+            if (!res?.ok || get().token !== token) break;
+            const { ops, more, reviewCount } = (await res.json()) as { ops: FeedOp[]; more: boolean; reviewCount: number };
+            useAutoNotif.setState({ reviewCount });
+            if (ops.length === 0) break;
+            useStore.setState((s) => {
+              const next = applyOps(s.transactions, ops, {
+                cards: s.cards, categories: s.categories, guessCategory: (text, type) => guessCategoryId(text, type, s.categories),
+              });
+              added += next.filter((t) => t.source === 'auto' && t.transferRole !== 'fee').length - s.transactions.filter((t) => t.source === 'auto' && t.transferRole !== 'fee').length;
+              return { transactions: next, autoCursor: ops[ops.length - 1].seq };
+            });
+            if (!more) break;
+          }
+          return Math.max(0, added);
+        },
+
         syncNow: async () => {
-          const { user, token, dirty, driver } = get();
+          const { user, token } = get();
           if (!user || !token) return;
-          await get().checkHealth();
+          const driver = await get().checkHealth();
+          await get().pullAutoFeed();
+          const { dirty } = get();
 
           if (dirty) {
             await get().pushNow();
@@ -633,6 +766,8 @@ export const useAuthSync = create<AuthSyncState>()(
             } catch {
               // ignore
             }
+            set({ status: 'synced' });
+            return;
           }
           await get().pushNow();
         },
@@ -678,6 +813,7 @@ export const useAuthSync = create<AuthSyncState>()(
           const { user, driver } = get();
           if (!user) throw new Error('Silakan masuk ke akun terlebih dahulu.');
           const cleanCode = code.trim().toUpperCase();
+          if (get().dirty) await get().pushNow();
 
           if (driver !== 'indexeddb') {
             const res = await apiFetch('/api/partner/join', {
@@ -686,7 +822,10 @@ export const useAuthSync = create<AuthSyncState>()(
             });
             const payload = await res.json();
             if (!res.ok) throw new Error(payload.error ?? 'Gagal menghubungkan Kode Pasangan.');
-            if (payload.vault?.data) applyStoreSnapshot(payload.vault.data);
+            if (payload.vault?.data) {
+              applyStoreSnapshot(payload.vault.data);
+              await saveBase(payload.user.sharedVaultId, payload.vault.version, payload.vault.data);
+            }
             set({
               user: payload.user,
               vaultVersion: payload.vault?.version ?? 1,
@@ -731,7 +870,10 @@ export const useAuthSync = create<AuthSyncState>()(
             const res = await apiFetch('/api/partner/leave', { method: 'POST' });
             const payload = await res.json();
             if (!res.ok) throw new Error(payload.error ?? 'Gagal melepas tautan pasangan.');
-            if (payload.vault?.data) applyStoreSnapshot(payload.vault.data);
+            if (payload.vault?.data) {
+              applyStoreSnapshot(payload.vault.data);
+              await saveBase(payload.user.sharedVaultId, payload.vault.version, payload.vault.data);
+            }
             set({
               user: payload.user,
               vaultVersion: payload.vault?.version ?? 1,
@@ -762,10 +904,20 @@ export const useAuthSync = create<AuthSyncState>()(
         lastSyncedAt: s.lastSyncedAt,
         lastSyncedBy: s.lastSyncedBy,
         dirty: s.dirty,
+        sessionExpired: s.sessionExpired,
       }),
     },
   ),
 );
+
+/** fetch ke API dengan token sesi saat ini. */
+export function authedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const { token, customApiUrl } = useAuthSync.getState();
+  return fetch(`${customApiUrl.trim().replace(/\/+$/, '')}${path}`, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.headers as Record<string, string>) },
+  });
+}
 
 /* ---------------- Background Auto-Sync Hook (Mounted in Layout) ---------------- */
 
@@ -785,6 +937,7 @@ export function useSyncEngine() {
 
     const unsub = useStore.subscribe(() => {
       if (isApplyingRemote || !useAuthSync.getState().token) return;
+      localRevision++;
       useAuthSync.setState({ dirty: true, status: 'pending' });
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
@@ -805,26 +958,31 @@ export function useSyncEngine() {
     const checkRemote = async () => {
       const st = useAuthSync.getState();
       if (!st.token || !st.user) return;
-      if (st.dirty) {
-        await st.pushNow();
+      // Pastikan tahu dulu server mana yang aktif; saat baru dibuka driver masih "checking".
+      const driver = st.driver === 'checking' ? await st.checkHealth() : st.driver;
+      if (driver === 'indexeddb') {
+        if (st.dirty) await st.pushNow();
         return;
       }
-      if (st.driver === 'indexeddb') return;
+      if (st.dirty) await st.pushNow();
       try {
-        const base = st.customApiUrl.trim().replace(/\/+$/, '');
-        const res = await fetch(`${base}/api/auth/me`, {
-          headers: { Authorization: `Bearer ${st.token}` },
-          cache: 'no-store',
-        });
-        if (res.ok) {
-          const me = await res.json();
-          const remoteVer = me.vaultMeta?.version ?? 0;
-          if (remoteVer > useAuthSync.getState().vaultVersion && !useAuthSync.getState().dirty) {
-            await useAuthSync.getState().pullNow();
+        const res = await authedFetch('/api/auth/me', { cache: 'no-store' });
+        if (res.status === 401) {
+          useAuthSync.setState({ status: 'error', sessionExpired: true, error: 'Sesi berakhir. Masuk lagi untuk melanjutkan sinkronisasi; data di perangkat ini aman.' });
+          return;
+        }
+        if (!res.ok) return;
+        const me = await res.json();
+        if ((me.vaultMeta?.version ?? 0) > useAuthSync.getState().vaultVersion) await useAuthSync.getState().pullNow();
+        if (me.autoNotif) {
+          useAutoNotif.setState({ reviewCount: me.autoNotif.reviewCount });
+          if (me.autoNotif.feedSeq > (useStore.getState().autoCursor ?? 0)) {
+            const added = await useAuthSync.getState().pullAutoFeed();
+            if (added > 0) useAutoNotif.getState().announce(added);
           }
         }
       } catch {
-        // offline
+        // offline: dicoba lagi pada siklus berikutnya
       }
     };
 

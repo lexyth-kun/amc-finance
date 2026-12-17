@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import {
   CreditCard, Wallet, Layers, Trophy, LineChart, RotateCcw, History, Gauge, BarChart3,
-  Home, Repeat, Users, ArrowDownLeft, Target, Landmark, PieChart, TrendingUp, Flag,
+  BellRing, Home, Repeat, Users, ArrowDownLeft, Target, Landmark, PieChart, TrendingUp, Flag,
 } from 'lucide-react';
 import {
   SvgBills, SvgChatSpark, SvgHome, SvgReceiptList, SvgScanReceipt,
@@ -25,6 +25,7 @@ export const NAV: NavGroup[] = [
       { label: 'Ringkasan', to: '/overview', icon: SvgHome },
       { label: 'Scan Struk', to: '/scan', icon: SvgScanReceipt, badge: 'OCR' },
       { label: 'Chat Catat', to: '/chat', icon: SvgChatSpark, badge: 'AI' },
+      { label: 'Auto-Catat Notifikasi', to: '/auto-notif', icon: BellRing },
     ],
   },
   {

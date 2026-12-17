@@ -15,7 +15,7 @@ import {
   type SampleReceiptPreset,
 } from '../lib/receiptParser';
 import { uid } from '../lib/store';
-import { PageHeader, Progress, Segmented, Toggle } from '../components/ui';
+import { ImmersiveHeader, Progress, Segmented, Toggle } from '../components/ui';
 import { useToast } from '../components/MangaFX';
 import {
   SvgCamera,
@@ -270,6 +270,7 @@ export default function SmartCapturePage() {
           adminFee: idx === 0 && receipt.type === 'expense' && netAdjustment > 0 ? netAdjustment : 0,
           reimbursed: 0,
           tags: ['struk', 'split'],
+          source: 'scan',
           createdAt: nowIso,
         });
         created++;
@@ -307,6 +308,7 @@ export default function SmartCapturePage() {
       adminFee: 0,
       reimbursed: 0,
       tags: ['struk'],
+      source: 'scan',
       createdAt: nowIso,
     });
     setSavedCount(1);
@@ -327,28 +329,26 @@ export default function SmartCapturePage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Scan Struk Otomatis">
-        <Link to="/chat" className="btn-ghost text-sm">
-          <SvgChatSpark size={17} className="text-accent" />
-          Catat via Chat
+      <ImmersiveHeader title="Scan Struk Otomatis">
+        <Link to="/chat" aria-label="Catat via Chat" className="grid h-10 w-10 place-items-center rounded-full text-accent-strong hover:bg-surface-2">
+          <SvgChatSpark size={20} />
         </Link>
-        <button type="button" onClick={() => openSheet('tx')} className="btn-ghost text-sm">
-          <SvgPlusCircle size={17} className="text-accent" />
-          Manual
+        <button type="button" onClick={() => openSheet('quick')} aria-label="Catat manual" className="grid h-10 w-10 place-items-center rounded-full text-accent-strong hover:bg-surface-2">
+          <SvgPlusCircle size={20} />
         </button>
-      </PageHeader>
+      </ImmersiveHeader>
 
       {/* Mode Switcher Banner (Manga Halftone Style) */}
       <div className="card bg-halftone-sky overflow-hidden p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border-2 border-sky-400 bg-gradient-to-br from-sky-400 to-cyan-500 text-white shadow-[0_3.5px_0_#0284c7]">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-accent-soft text-accent-strong">
               <SvgScanReceipt size={25} />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base font-extrabold tracking-tight sm:text-lg">Foto / Scan Struk Belanja</h2>
-                <span className="manga-badge shrink-0 whitespace-nowrap px-2 py-0.5 text-[10px]">
+                <span className="manga-badge shrink-0 whitespace-nowrap px-2 py-0.5 text-[11px]">
                   <SvgSparkBurst size={10} /> OCR OTOMATIS
                 </span>
               </div>
@@ -361,7 +361,7 @@ export default function SmartCapturePage() {
           <div className="flex items-center gap-2">
             <Link
               to="/scan"
-              className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-sky-500 bg-gradient-to-r from-sky-400 to-cyan-500 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-[0_2.5px_0_#0284c7]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-fg"
             >
               <SvgScanReceipt size={15} /> Scan Struk
             </Link>
@@ -663,7 +663,7 @@ export default function SmartCapturePage() {
                           className={clsx(
                             'rounded-full border-[1.5px] px-3 py-1 text-xs font-bold',
                             active
-                              ? 'border-sky-500 bg-gradient-to-r from-sky-400 to-cyan-500 text-white shadow-[0_2px_0_#0284c7] dark:text-slate-950'
+                              ? 'border-sky-500 bg-gradient-to-r from-sky-400 to-sky-400 text-primary-fg'
                               : 'border-line bg-surface-2 text-fg hover:border-accent',
                           )}
                         >

@@ -10,6 +10,7 @@ import { Label, Segmented, Sheet, ToggleRow } from './ui';
 import { CARD_COLORS, CardVisual } from './CardVisual';
 import { TILE_META } from '../pages/overviewTiles';
 import { useToast } from './MangaFX';
+import { CategorySheet, QuickEntry } from './QuickEntry';
 
 /* ---------------- field helpers ---------------- */
 
@@ -66,8 +67,8 @@ function TransactionForm() {
   const [amount, setAmount] = useState(ex?.amount ?? (preset.amount as number) ?? 0);
   const [note, setNote] = useState(ex?.note ?? (preset.note as string) ?? '');
   const [cardId, setCardId] = useState<string>(ex?.cardId ?? (preset.cardId as string) ?? '');
-  const [date, setDate] = useState(ex?.date ?? todayKey());
-  const [categoryId, setCategoryId] = useState(ex?.categoryId ?? '');
+  const [date, setDate] = useState(ex?.date ?? (preset.date as string) ?? todayKey());
+  const [categoryId, setCategoryId] = useState(ex?.categoryId ?? (preset.categoryId as string) ?? '');
   const [pending, setPending] = useState(ex?.pending ?? false);
   const [repeat, setRepeat] = useState<Repeat>(ex?.repeat ?? 'never');
   const [exclude, setExclude] = useState(ex?.exclude ?? false);
@@ -91,7 +92,7 @@ function TransactionForm() {
       update('transactions', ex.id, data);
       toast('Transaksi diperbarui!', { badge: 'UPDATE!', tone: 'sky' });
     } else {
-      add('transactions', data);
+      add('transactions', { ...data, source: 'manual' });
       toast('Transaksi baru tersimpan!', { badge: 'SAVED!', tone: 'success' });
     }
     close();
@@ -163,7 +164,7 @@ function QuickAddForm() {
 /* ---------------- Card ---------------- */
 
 function CardForm() {
-  const { editId, close, showUpgrade } = useUI();
+  const { editId, preset, close, showUpgrade } = useUI();
   const { cards, add, update, remove, settings } = useStore();
   const premium = useIsPremium();
   const ex = cards.find((c) => c.id === editId);
@@ -173,9 +174,9 @@ function CardForm() {
   const [designQuery, setDesignQuery] = useState('');
 
   const [f, setF] = useState({
-    type: ex?.type ?? ('credit' as CardType),
-    bank: ex?.bank ?? '',
-    name: ex?.name ?? '',
+    type: ex?.type ?? (preset.type as CardType) ?? ('credit' as CardType),
+    bank: ex?.bank ?? (preset.bank as string) ?? '',
+    name: ex?.name ?? (preset.name as string) ?? '',
     last4: ex?.last4 ?? '',
     expiry: ex?.expiry ?? '',
     currency: ex?.currency ?? settings.currency,
@@ -767,7 +768,11 @@ function EditOverviewForm() {
 export function SheetHost() {
   const sheet = useUI((s) => s.sheet);
   const key = useUI((s) => `${s.sheet}-${s.editId}-${JSON.stringify(s.preset)}`);
-  switch (sheet) {
+  // Pindah saldo diedit utuh (kedua sisi sekaligus), dari halaman mana pun baris ini dibuka.
+  const isTransfer = useUI((s) => s.sheet === 'tx' && s.editId !== null && Boolean(useStore.getState().transactions.find((t) => t.id === s.editId)?.transferId));
+  switch (isTransfer ? 'quick' : sheet) {
+    case 'quick': return <QuickEntry key={key} />;
+    case 'category': return <CategorySheet key={key} />;
     case 'tx': return <TransactionForm key={key} />;
     case 'quickAdd': return <QuickAddForm key={key} />;
     case 'card': return <CardForm key={key} />;

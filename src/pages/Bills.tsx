@@ -110,7 +110,7 @@ export function BillsPage() {
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
                     <span>Tgl {b.dueDay}</span>
-                    {b.autoDebit && <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold text-accent-strong">Autodebet</span>}
+                    {b.autoDebit && <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-semibold text-accent-strong">Autodebet</span>}
                     {b.platform && <span>· {b.platform}</span>}
                     {isPaid && <span className="font-semibold text-success">· Lunas</span>}
                     {isOverdue && <span className="font-semibold text-danger">· Terlambat</span>}
