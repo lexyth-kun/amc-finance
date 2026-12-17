@@ -8,6 +8,7 @@ import { dayLabel, monthKey, MONTHS_ID, todayKey, useMoney } from '../lib/format
 import { useUI } from '../lib/ui';
 import type { Card } from '../lib/types';
 import { CARD_TYPE_LABEL, CardVisual } from '../components/CardVisual';
+import { BankLogo } from '../components/BankLogo';
 import { AreaChart } from '../components/charts';
 import { AddButton, EmptyState, MonthSwitcher, PageHeader, PillBtn, PillGroup, PremiumLocked, Progress, Segmented } from '../components/ui';
 
@@ -497,10 +498,13 @@ export function RewardsPage() {
             onClick={() => open('card', c.id)}
             className="card flex items-center justify-between p-5 text-left hover:shadow-md"
           >
-            <div>
-              <div className="font-bold">{c.name || c.bank}</div>
-              <div className="text-xs text-muted">{c.bank} {c.last4 ? `· •••• ${c.last4}` : ''}</div>
-              <div className="mt-2 text-xs text-muted">Biaya tahunan: <b className="num text-fg">{money(c.annualFee ?? 0)}</b></div>
+            <div className="flex items-start gap-3">
+              <BankLogo card={c} size="md" className="mt-0.5" />
+              <div>
+                <div className="font-bold">{c.name || c.bank}</div>
+                <div className="text-xs text-muted">{c.bank} {c.last4 ? `· •••• ${c.last4}` : ''}</div>
+                <div className="mt-2 text-xs text-muted">Biaya tahunan: <b className="num text-fg">{money(c.annualFee ?? 0)}</b></div>
+              </div>
             </div>
             <div className="text-right">
               <div className="num text-xl font-extrabold text-accent-strong">{(c.points ?? 0).toLocaleString('id-ID')}</div>

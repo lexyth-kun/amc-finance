@@ -136,7 +136,7 @@ html {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  touch-action: none;
+  touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
@@ -154,7 +154,7 @@ body, #root {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  touch-action: none;
+  touch-action: manipulation;
   background: var(--canvas);
   color: var(--fg);
   font-family: var(--font-sans);
@@ -612,6 +612,73 @@ select.field { appearance: none; }
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+.ptr-pill {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+  will-change: transform, opacity;
+}
+
+.ptr-icon-spin {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ptr-spin 0.9s linear infinite;
+  }
+}
+
+progress.ptr-spinner:indeterminate::-webkit-progress-bar {
+  display: none;
+  background: none;
+}
+progress.ptr-spinner:indeterminate::-webkit-progress-value {
+  display: none;
+  background: none;
+}
+progress.ptr-spinner:indeterminate::-moz-progress-bar {
+  display: none;
+  background: none;
+}
+
+progress.ptr-spinner:indeterminate {
+  --size: 16px;
+  --thickness: 2px;
+  --spinner-color: var(--accent-strong);
+  --track-color: color-mix(in oklab, var(--accent) 20%, transparent);
+  --_used-spinner-duration: 0.9s;
+  position: relative;
+  display: block;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  appearance: none;
+  background: conic-gradient(from 90deg, var(--spinner-color) 250deg, transparent 0) var(--track-color);
+  @supports (background-clip: border-area) {
+    background-clip: border-area;
+    border: var(--thickness) solid transparent;
+    background-origin: border-box;
+  }
+  @supports not (background-clip: border-area) {
+    --clip-boundary: calc(100% - var(--thickness));
+    mask-image: radial-gradient(farthest-side, transparent var(--clip-boundary), black var(--clip-boundary));
+    border: 0;
+  }
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    --spinner-color: CanvasText;
+    --track-color: Canvas;
+  }
+  animation: ptr-spin var(--_used-spinner-duration) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.ptr-spinner:indeterminate {
+    --_used-spinner-duration: 5s;
+  }
+}
+
+@keyframes ptr-spin {
+  to {
+    rotate: 1turn;
   }
 }
 

@@ -15,7 +15,7 @@ import { PROVIDERS, isValidPackageName, providerByKey } from '../lib/notif/provi
 import { parseNotification, type Direction } from '../lib/notif/parser';
 import { simulate, type EventStatus, type SimStep } from '../lib/notif/engine';
 import { REASON_TEXT } from '../lib/notif/reasons';
-import { onBrand } from '../lib/wallets';
+import { BankLogo } from '../components/BankLogo';
 import { guessCategoryId } from '../lib/receiptParser';
 import { formatInput, parseAmount, useMoney } from '../lib/format';
 import { Label, PageHeader, Segmented, Sheet, Toggle } from '../components/ui';
@@ -54,13 +54,8 @@ function PageSheet({ children }: { children: ReactNode }) {
   return host ? createPortal(children, host) : <>{children}</>;
 }
 
-function ProviderDot({ providerKey }: { providerKey: string }) {
-  const p = providerByKey(providerKey);
-  return (
-    <span className="grid h-10 min-w-10 shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-bold" style={{ background: p?.color ?? '#475569', color: onBrand(p?.color ?? '#475569') }}>
-      {p?.short ?? providerKey.replace(/^custom-/, '').slice(0, 3).toUpperCase()}
-    </span>
-  );
+function ProviderDot({ providerKey, displayName, size = 'lg' }: { providerKey: string; displayName?: string; size?: 'sm' | 'md' | 'lg' }) {
+  return <BankLogo providerKey={providerKey} displayName={displayName} size={size} />;
 }
 
 export default function AutoNotifPage() {
@@ -382,7 +377,7 @@ function AppsTab({ rules, setRules }: { rules: NotifRule[]; setRules: (r: NotifR
           return (
             <li key={r.providerKey} className="flex items-center gap-3 px-3.5 py-2.5">
               <button type="button" onClick={() => setEditing(r)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Atur ${r.displayName}`}>
-                <ProviderDot providerKey={r.providerKey} />
+                <ProviderDot providerKey={r.providerKey} displayName={r.displayName} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-semibold">{r.displayName}</span>
                   <span className="block truncate text-[12.5px] text-muted">
@@ -535,7 +530,7 @@ function Amount({ direction, amount }: { direction: Direction | null; amount: nu
 function EventHead({ ev, rules }: { ev: NotifEvent; rules: NotifRule[] }) {
   return (
     <div className="flex items-start gap-3">
-      <ProviderDot providerKey={ev.provider} />
+      <ProviderDot providerKey={ev.provider} displayName={providerName(ev.provider, rules)} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-[15px] font-semibold">{ev.counterparty || ev.title || providerName(ev.provider, rules)}</div>
         <div className="num truncate text-[12.5px] text-muted">{providerName(ev.provider, rules)} · {when(ev.postedAt)}{ev.deviceId === 'simulator' ? ' · Simulasi' : ''}</div>
@@ -890,6 +885,7 @@ function SimulatorTab({ canSend, onSent }: { canSend: boolean; onSent: () => Pro
       {items.map((it, i) => (
         <div key={i} className="card space-y-2.5 p-3.5">
           <div className="flex items-center gap-2">
+            <ProviderDot providerKey={it.providerKey} size="md" />
             <select aria-label={`Aplikasi notifikasi ${i + 1}`} className="field min-w-0 flex-1" value={it.providerKey} onChange={(e) => change(i, { providerKey: e.target.value })}>
               {PROVIDERS.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
             </select>

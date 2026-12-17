@@ -3,6 +3,7 @@ import type { Card } from '../lib/types';
 import { formatMoney } from '../lib/format';
 import { findCardDesign, getCardNameSlot, type CardNetwork } from '../lib/cardDesigns';
 import { useAuthSync } from '../lib/sync';
+import { BankLogo } from './BankLogo';
 
 export const CARD_COLORS: Record<string, { label: string; bg: string; light?: boolean }> = {
   sky: { label: 'Sky Blue', bg: 'linear-gradient(135deg,#38bdf8 0%,#0ea5e9 55%,#0284c7 100%)' },
@@ -181,12 +182,15 @@ export function CardVisual({
       <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-white/15" />
 
       <div className="relative z-10 flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className={clsx('truncate font-bold', small ? 'text-xs' : 'text-[15px]')}>
-            {card.name || card.bank || 'Kartu Baru'}
-          </div>
-          <div className="text-[11px] opacity-80">
-            {card.bank ? `${card.bank} · ` : ''}{CARD_TYPE_LABEL[card.type]}
+        <div className="flex min-w-0 items-center gap-2.5">
+          <BankLogo card={card} size={small ? 'sm' : 'md'} />
+          <div className="min-w-0">
+            <div className={clsx('truncate font-bold', small ? 'text-xs' : 'text-[15px]')}>
+              {card.name || card.bank || 'Kartu Baru'}
+            </div>
+            <div className="text-[11px] opacity-80">
+              {card.bank ? `${card.bank} · ` : ''}{CARD_TYPE_LABEL[card.type]}
+            </div>
           </div>
         </div>
         {amount !== undefined && (

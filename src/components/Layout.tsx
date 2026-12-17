@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, BellRing, Plus, Settings as Gear, User, X, Sparkles } from 'lucide-react';
+import { Bell, BellRing, Plus, RefreshCw, Settings as Gear, User, X, Sparkles } from 'lucide-react';
 import clsx from 'clsx';
 import { NAV } from '../lib/nav';
 import { useStore } from '../lib/store';
@@ -12,6 +12,7 @@ import { useAutoNotif } from '../lib/autoNotif';
 import { Logo } from './ui';
 import { SheetHost } from './forms';
 import { MangaClickFX, MangaToastHost, useToast } from './MangaFX';
+import { PullToRefreshIndicator, usePullToRefresh } from './PullToRefresh';
 import {
   SvgAssets,
   SvgBills,
@@ -207,8 +208,8 @@ export function AddMenu({ align = 'right', up = false }: { align?: 'right' | 'ce
   );
 }
 
-/** Compact portrait top bar with Mascot brand, account sync pill, notifications & settings */
-function AppTopBar() {
+/** Compact portrait top bar with Mascot brand, account sync pill, refresh, notifications & settings */
+function AppTopBar({ onRefresh, refreshing }: { onRefresh: () => void; refreshing: boolean }) {
   const user = useAuthSync((s) => s.user);
   const syncStatus = useAuthSync((s) => s.status);
   const reviewCount = useAutoNotif((s) => s.reviewCount);
@@ -240,6 +241,15 @@ function AppTopBar() {
           </span>
           <span className="max-w-[84px] truncate">{user ? user.name : 'Masuk'}</span>
         </Link>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={refreshing}
+          className="icon-btn !h-9 !w-9"
+          aria-label="Muat ulang halaman"
+        >
+          <RefreshCw size={15} className={clsx(refreshing && 'ptr-icon-spin')} aria-hidden="true" />
+        </button>
         <Link
           to="/auto-notif"
           className="icon-btn relative !h-9 !w-9"
@@ -439,6 +449,8 @@ export default function Layout() {
   const loc = useLocation();
   const immersive = IMMERSIVE_ROUTES.has(loc.pathname);
   const isChat = loc.pathname === '/chat';
+  const keyboardOpen = useViewport((s) => s.keyboardOpen);
+  const ptr = usePullToRefresh(scrollRef, { disabled: immersive || isChat || keyboardOpen });
 
   // Reset scroll to top on route change
   useEffect(() => {
@@ -448,7 +460,8 @@ export default function Layout() {
   return (
     <div className="amc-shell">
       <div className="amc-stage">
-        {!immersive && <AppTopBar />}
+        {!immersive && <AppTopBar onRefresh={() => void ptr.triggerRefresh()} refreshing={ptr.refreshing} />}
+        {!immersive && <PullToRefreshIndicator pullPx={ptr.pullPx} pulling={ptr.pulling} ready={ptr.ready} refreshing={ptr.refreshing} />}
         {isChat ? (
           // Chat mengatur sendiri header, daftar pesan, dan kolom ketik setinggi layar
           <main className="flex min-h-0 flex-1 flex-col overflow-hidden">

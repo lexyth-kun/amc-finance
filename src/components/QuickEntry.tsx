@@ -4,7 +4,8 @@ import clsx from 'clsx';
 import { canAdd, cardBalance, isCreditLike, useStore } from '../lib/store';
 import { useUI } from '../lib/ui';
 import { dayLabel, formatInput, parseAmount, todayKey, useMoney } from '../lib/format';
-import { byNewest, onBrand, walletBrand } from '../lib/wallets';
+import { byNewest } from '../lib/wallets';
+import { BankLogo } from './BankLogo';
 import { saveTransfer } from '../lib/transfer';
 import { useViewport } from '../lib/viewport';
 import type { Card } from '../lib/types';
@@ -30,12 +31,7 @@ const lastWallet = () => {
 };
 
 function WalletDot({ card }: { card: Pick<Card, 'bank' | 'name' | 'type'> }) {
-  const b = walletBrand(card);
-  return (
-    <span aria-hidden className="grid h-6 min-w-6 shrink-0 place-items-center rounded-full px-1 text-[10px] font-bold" style={{ background: b.color, color: onBrand(b.color) }}>
-      {b.short}
-    </span>
-  );
+  return <BankLogo card={card} size="sm" priority="low" />;
 }
 
 function WalletPicker({ label, value, onChange, cards, allowNone, exclude }: {

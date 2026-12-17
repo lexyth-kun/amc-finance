@@ -6,7 +6,8 @@ import { daysInMonth, monthKey, monthLabel, pad, useMoney } from '../lib/format'
 import { useUI } from '../lib/ui';
 import { useAutoNotif } from '../lib/autoNotif';
 import { NAV } from '../lib/nav';
-import { byNewest, onBrand, walletBrand } from '../lib/wallets';
+import { byNewest, walletBrand } from '../lib/wallets';
+import { BankLogo } from '../components/BankLogo';
 import { TxRow } from '../components/TxRow';
 import { SvgChatSpark, SvgPlusCircle, SvgScanReceipt } from '../components/icons';
 import type { Card } from '../lib/types';
@@ -416,17 +417,12 @@ export default function Overview() {
           <div className="card p-4">
             <p className="text-sm text-muted">Pilih dompet pertamamu. Saldonya bisa diisi setelah ini.</p>
             <div className="mt-3 flex flex-wrap gap-2">
-              {WALLET_PRESETS.map((w) => {
-                const b = walletBrand({ bank: w.name, name: w.name, type: w.type });
-                return (
-                <button key={w.name} type="button" onClick={() => open('card', null, { type: w.type, bank: w.name, name: w.name })} className="flex items-center gap-1.5 rounded-full border border-line py-1.5 pl-1.5 pr-3 text-sm font-semibold">
-                  <span aria-hidden className="grid h-6 min-w-6 place-items-center rounded-full px-1 text-[10px] font-bold" style={{ background: b.color, color: onBrand(b.color) }}>
-                    {b.short}
-                  </span>
+              {WALLET_PRESETS.map((w) => (
+                <button key={w.name} type="button" onClick={() => open('card', null, { type: w.type, bank: w.name, name: w.name })} className="flex items-center gap-2 rounded-full border border-line py-1.5 pl-1.5 pr-3 text-sm font-semibold">
+                  <BankLogo card={{ bank: w.name, name: w.name, type: w.type }} size="sm" />
                   {w.name}
                 </button>
-                );
-              })}
+              ))}
             </div>
           </div>
         ) : (
@@ -436,8 +432,8 @@ export default function Overview() {
               const credit = isCreditLike(c);
               return (
                 <Link key={c.id} to={credit ? '/credit-cards' : c.type === 'debit' ? '/debit' : '/cards'} className="card w-[156px] shrink-0 snap-start p-3">
-                  <div className="flex items-center gap-2">
-                    <span className="grid h-9 min-w-9 shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-bold" style={{ background: b.color, color: onBrand(b.color) }}>{b.short}</span>
+                  <div className="flex items-center gap-2.5">
+                    <BankLogo brand={b} size="md" />
                     <span className="min-w-0">
                       <span className="block truncate text-[13.5px] font-semibold leading-tight">{c.name || c.bank}</span>
                       <span className="block truncate text-[11.5px] text-muted">{WALLET_KIND[b.kind]}{c.last4 ? ` •${c.last4}` : ''}</span>
