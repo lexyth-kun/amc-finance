@@ -129,6 +129,26 @@ export function mergeVault(
       } as Book;
     });
   }
+  // A move and a simultaneous edit can otherwise leave the same ID in two ledgers.
+  for (const collection of ['transactions', 'cards', 'installments'] as const) {
+    function locations(v: Maybe) {
+      const index = new Map<string, string>();
+      for (const item of (v?.[collection] ?? []) as Item[]) index.set(item.id, v?.space?.id ?? 'personal');
+      for (const book of v?.spaces ?? []) for (const item of book[collection] ?? []) index.set(item.id, book.id);
+      return index;
+    }
+    const b = locations(base),
+      l = locations(local),
+      r = locations(remote);
+    const retain = (id: string, space: string) =>
+      !l.has(id) || !r.has(id) || id.startsWith('demo-') || pick(b.get(id), l.get(id), r.get(id), hasBase, prefer) === space;
+    merged[collection] = (merged[collection] as Item[]).filter((x) => retain(x.id, merged.space?.id ?? 'personal'));
+    if (merged.spaces)
+      merged.spaces = merged.spaces.map((space) => ({
+        ...space,
+        [collection]: space[collection].filter((x) => retain(x.id, space.id)),
+      }));
+  }
   // Aplikasi membutuhkan kategori; vault kosong / rusak tidak boleh menghapusnya.
   if (merged.categories.length === 0) merged.categories = local.categories;
   return merged;

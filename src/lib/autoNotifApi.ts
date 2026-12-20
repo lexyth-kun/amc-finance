@@ -100,6 +100,9 @@ type ActionResult = { ok: true; event: NotifEvent | null; feedSeq: number; revie
 
 /** Setelah tindakan apa pun, terapkan hasilnya ke daftar transaksi lokal. */
 async function act(id: string, action: string, body: unknown = {}) {
+  const session=useAuthSync.getState();
+  if(action==='approve'&&session.dirty)await session.pushNow();
+  if(useAuthSync.getState().token!==session.token)throw new Error('Akun berubah. Buka ulang notifikasi.');
   const r = await call<ActionResult>('POST', `events/${encodeURIComponent(id)}/${action}`, body);
   useAutoNotif.setState({ reviewCount: r.reviewCount });
   await useAuthSync.getState().pullAutoFeed();

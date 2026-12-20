@@ -1,10 +1,14 @@
+import { moveWallet } from '../lib/workspaces';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PROVIDERS } from '../lib/notif/providers';
 import { useStore, uid } from '../lib/store';
 
 export function WorkspaceRules() {
-  const { cards, active, categories, update, rules = [] } = useStore();
+  const s = useStore();
+  const { cards, active, categories, update, rules = [] } = s;
+  const privateBook = (id: string) => id !== 'shared' && !(id === 'personal' && s.sharedPersonal);
+  const targets = s.others.filter((b) => !b.archived && privateBook(b.id));
   const [notice, setNotice] = useState('');
   const title = (id: string) => categories.find((c) => c.id === id)?.name ?? '';
   const cardName = (id: string) => cards.find((c) => c.id === id)?.name || 'Semua rekening';
@@ -43,6 +47,36 @@ export function WorkspaceRules() {
           }}
         >
           <h3 className="font-bold">{c.name || c.bank}</h3>
+          {privateBook(active.id) && !!targets.length && (
+            <label className="block">
+              Ruang rekening
+              <select
+                className="field"
+                value={active.id}
+                onChange={(e) => {
+                  const target = targets.find((b) => b.id === e.target.value);
+                  if (
+                    !target ||
+                    !window.confirm(
+                      'Pindahkan rekening, saldo awal, transaksi, cicilan, dan aturan rekening ke ' + target.name + '?',
+                    )
+                  )
+                    return;
+                  const next = moveWallet(s, c.id, target.id);
+                  if (!next) return setNotice('Rekening tidak dapat dipindahkan. Periksa data ganda.');
+                  useStore.setState(next);
+                  setNotice('Rekening dipindahkan ke ' + target.name + '.');
+                }}
+              >
+                <option value={active.id}>{active.name}</option>
+                {targets.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <select className="field" name="provider" aria-label="Aplikasi bank" defaultValue={c.notificationProvider}>
             <option value="">Tidak dipetakan</option>
             {PROVIDERS.map((p) => (

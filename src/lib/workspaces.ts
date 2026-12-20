@@ -109,7 +109,7 @@ export function unpack(data: Packed, categories: Category[], id = 'personal') {
   if (meta.id !== 'shared' && rest.length === 1 && rest[0].id === 'shared')
     rest.push(...defaults.map((m) => blank(m, categories)));
   return project(
-    [root, ...rest].map((b) => (b.id === 'shared' && !b.categories.length ? { ...b, categories } : b)),
+    [root, ...rest].map((b) => (b.id === 'shared' && !b.categories?.length ? { ...b, categories } : b)),
     id,
   );
 }
@@ -128,6 +128,51 @@ export function moveEntry(s: WorkspaceState, id: string, destination: string, pa
           ? { ...b, transactions: b.transactions.filter((t) => t.id !== id) }
           : b,
     ),
+    s.active.id,
+  );
+}
+
+// Move the opening balance and its dependent rows together. Never copy a wallet
+// or automatically publish historical transactions into a partner ledger.
+export function moveWallet(s: WorkspaceState & { sharedPersonal?: boolean }, cardId: string, destination: string) {
+  const target = s.others.find((b) => b.id === destination && !b.archived);
+  const card = s.cards.find((c) => c.id === cardId);
+  if (
+    !card ||
+    !target ||
+    target.id === 'shared' ||
+    (target.id === 'personal' && s.sharedPersonal) ||
+    s.active.id === 'shared' ||
+    (s.active.id === 'personal' && s.sharedPersonal)
+  )
+    return null;
+  if (target.cards.some((c) => c.id === cardId)) return null;
+  const moves = s.transactions.filter((t) => t.cardId === cardId);
+  const rules = s.rules?.filter((r) => r.cardId === cardId) ?? [];
+  const linked = s.installments.filter((i) => i.cardId === cardId);
+  if (moves.some((t) => target.transactions.some((x) => t.id === x.id))) return null;
+  const needed = new Set([...moves.map((t) => t.categoryId), ...rules.flatMap((r) => [r.fromCategory, r.toCategory])]);
+  const categories = s.categories.filter((c) => needed.has(c.id) && !target.categories.some((x) => x.id === c.id));
+  return project(
+    books(s).map((b) => {
+      if (b.id === target.id)
+        return {
+          ...b,
+          cards: [...b.cards, card],
+          transactions: [...b.transactions, ...moves],
+          categories: [...b.categories, ...categories],
+          installments: [...b.installments, ...linked],
+          rules: [...(b.rules ?? []), ...rules],
+        };
+      if (b.id !== s.active.id) return b;
+      return {
+        ...b,
+        cards: b.cards.filter((c) => c.id !== cardId),
+        transactions: b.transactions.filter((t) => t.cardId !== cardId),
+        installments: b.installments.filter((i) => i.cardId !== cardId),
+        rules: b.rules?.filter((r) => r.cardId !== cardId),
+      };
+    }),
     s.active.id,
   );
 }

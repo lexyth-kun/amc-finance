@@ -97,6 +97,7 @@ function TransactionForm() {
     };
     if (ex) {
       if(destination!==state.active.id){
+        if((destination==='shared'||(state.sharedPersonal&&destination==='personal'))&&!window.confirm('Transaksi ini akan terlihat oleh pasangan. Lanjutkan?'))return;
         const next=moveEntry(state,ex.id,destination,data);
         if(!next)return setMoveError('Periksa ruang dan rekening tujuan.');
         useStore.setState(next);

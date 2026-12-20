@@ -1,4 +1,4 @@
-import {pack,books,project} from './workspaces';
+import {pack,books,project,personal} from './workspaces';
 import {partnerView,partnerWrite,type Snapshot} from './sharing';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -424,7 +424,7 @@ export const useAuthSync = create<AuthSyncState>()(
                 name: cleanName,
                 deviceName: detectDeviceName(),
                 inviteCode: inviteCode?.trim(),
-                initialData: initialData ?? {},
+                initialData: initialData ?? { space: personal },
               }),
             });
             const payload = await res.json();
@@ -539,6 +539,7 @@ export const useAuthSync = create<AuthSyncState>()(
             const local = withoutDemo(extractStoreSnapshot());
             const base = await loadBase(payload.user.sharedVaultId);
             const resuming = get().user?.id === payload.user.id && get().user?.sharedVaultId===payload.user.sharedVaultId; // masuk ulang setelah sesi berakhir
+            const upgrade=!remote.space && !payload.user.isPartnerLinked;
             const merge = resuming || (!get().user && !payload.user.isPartnerLinked && mergeLocal && countUserRecords(local) > 0);
             await backupLocal('Sebelum masuk akun');
             applyStoreSnapshot(
@@ -558,11 +559,11 @@ export const useAuthSync = create<AuthSyncState>()(
               vaultVersion: payload.vault.version,
               lastSyncedAt: payload.vault.updatedAt,
               lastSyncedBy: payload.vault.updatedBy,
-              dirty: merge,
+              dirty: merge||upgrade,
               error: null,
               sessionExpired: false,
             });
-            if (merge) await get().pushNow();
+            if (merge||upgrade) await get().pushNow();
             return;
           }
 
@@ -644,6 +645,11 @@ export const useAuthSync = create<AuthSyncState>()(
           const snapshot = extractStoreSnapshot();
           const existing = await idbGet<IdbVaultRecord>('vaults', user.sharedVaultId);
           const nextVer = (existing?.version ?? get().vaultVersion) + 1;
+          if(!user.isPartnerLinked && existing && existing.version>get().vaultVersion){
+            const merged=mergeVault(null,snapshot,existing.data,'local');
+            applyStoreSnapshot(merged);
+            Object.assign(snapshot,merged);
+          }
           const now = new Date().toISOString();
           await idbPut('vaults', {
             id: user.sharedVaultId,
@@ -725,7 +731,8 @@ export const useAuthSync = create<AuthSyncState>()(
             const cursor = useStore.getState().autoCursor ?? 0;
             const res = await apiFetch(`/api/v1/notifications/feed?after=${cursor}`).catch(() => null);
             if (!res?.ok || get().token !== token) break;
-            const { ops, more, reviewCount } = (await res.json()) as { ops: FeedOp[]; more: boolean; reviewCount: number };
+            const { ops, more, reviewCount,vaultId } = (await res.json()) as { ops: FeedOp[]; more: boolean; reviewCount: number;vaultId?:string };
+            if(get().token!==token || (vaultId && vaultId!==get().user?.sharedVaultId))break;
             useAutoNotif.setState({ reviewCount });
             if (ops.length === 0) break;
             useStore.setState((s) => {
@@ -813,6 +820,7 @@ export const useAuthSync = create<AuthSyncState>()(
           if (!user) throw new Error('Silakan masuk ke akun terlebih dahulu.');
           const cleanCode = code.trim().toUpperCase();
           if (get().dirty) await get().pushNow();
+          if(get().dirty)throw new Error('Sinkronkan perubahan sebelum berpindah vault.');
 
           if (driver !== 'indexeddb') {
             const res = await apiFetch('/api/partner/join', {
@@ -864,6 +872,8 @@ export const useAuthSync = create<AuthSyncState>()(
         },
 
         leavePartner: async () => {
+          if(get().dirty)await get().pushNow();
+          if(get().dirty)throw new Error('Sinkronkan perubahan sebelum berpindah vault.');
           const { user, driver } = get();
           if (!user) return;
           if (driver !== 'indexeddb') {

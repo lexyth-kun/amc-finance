@@ -82,7 +82,7 @@ export default function Finance({ dashboard = false }: { dashboard?: boolean }) 
       <div className="space-y-2">
         {!dashboard && (
           <select
-            className="field"
+            className="field !appearance-auto"
             aria-label="Cakupan laporan"
             value={combined ? 'all' : 'one'}
             onChange={(e) => setCombined(e.target.value === 'all')}
@@ -93,7 +93,7 @@ export default function Finance({ dashboard = false }: { dashboard?: boolean }) 
         )}
         <div className="flex gap-2 text-sm">
           <select
-            className="field min-w-0 flex-1"
+            className="field !appearance-auto min-w-0 flex-1"
             aria-label="Periode"
             value={period}
             onChange={(e) => setPeriod(e.target.value as Period)}
@@ -105,7 +105,7 @@ export default function Finance({ dashboard = false }: { dashboard?: boolean }) 
             ))}
           </select>
           <select
-            className="field min-w-0 flex-1"
+            className="field !appearance-auto min-w-0 flex-1"
             aria-label="Kelompok waktu"
             value={group}
             onChange={(e) => setGroup(e.target.value as Group)}

@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
+    "preview:finance": "npm run build -- --outDir .data/preview && node scripts/preview-finance.mjs",
     "test": "vitest run",
     "db:migrate": "wrangler d1 migrations apply amc-finance-db --remote",
     "db:migrate:preview": "wrangler d1 migrations apply amc-finance-db-preview --env preview --remote",

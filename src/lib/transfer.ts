@@ -99,9 +99,11 @@ export function saveTransfer(t: TransferInput, existingId?: string) {
       return c?.name || c?.bank || 'dompet lain';
     };
     const feeCat = source.categories.find((c) => c.id === 'admin')?.id ?? 'other-exp';
+    const sharedSide = (id: string) => id === 'shared' || (id === 'personal' && s.sharedPersonal);
+    const hidePeer = sharedSide(source.id) !== sharedSide(dest.id);
     const rows = buildTransfer(
       t,
-      { from: name(t.fromId), to: name(t.toId) },
+      { from: hidePeer ? 'ruang lain' : name(t.fromId), to: hidePeer ? 'ruang lain' : name(t.toId) },
       existingId ?? `trf-${uid()}`,
       old[0]?.createdAt ?? new Date().toISOString(),
       feeCat,

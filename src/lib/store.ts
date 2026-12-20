@@ -143,7 +143,17 @@ export const useStore = create<Data & Actions>()(
       setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
       setPlan: (plan) => set({ plan }),
       importData: (d) => set((s) => ({ ...s, ...d, settings: { ...s.settings, ...(d.settings ?? {}) } })),
-      reset: () => set((s) => ledger(blank(s.active, DEFAULT_CATEGORIES))),
+      reset: () =>
+        set((s) => {
+          const groups = new Set(s.transactions.flatMap((t) => (t.transferId ? [t.transferId] : [])));
+          return {
+            ...ledger(blank(s.active, DEFAULT_CATEGORIES)),
+            others: s.others.map((b) => ({
+              ...b,
+              transactions: b.transactions.filter((t) => !t.transferId || !groups.has(t.transferId)),
+            })),
+          };
+        }),
     }),
     { name: 'amc-data-v1' },
   ),

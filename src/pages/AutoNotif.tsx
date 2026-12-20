@@ -12,7 +12,8 @@ import { useStore } from '../lib/store';
 import { useAuthSync } from '../lib/sync';
 import { useAutoNotif } from '../lib/autoNotif';
 import { autoNotifApi, serverUrl, setupLink, type AutoOverview, type NotifEvent, type NotifRule, type PhoneDevice, type ServerSimResult } from '../lib/autoNotifApi';
-import { matchProviderCard } from '../lib/autoFeed';
+import {routeNotification} from '../lib/notif/routing';
+import {pack} from '../lib/workspaces';
 import { PROVIDERS, isValidPackageName, providerByKey } from '../lib/notif/providers';
 import { parseNotification, type Direction } from '../lib/notif/parser';
 import { simulate, type EventStatus, type SimStep } from '../lib/notif/engine';
@@ -833,7 +834,7 @@ const splitText = (text: string) => {
 const packageOf = (key: string) => PROVIDERS.find((p) => p.key === key)!.packages[0];
 
 function SimulatorTab({ canSend, onSent }: { canSend: boolean; onSent: () => Promise<void> }) {
-  const cards = useStore((s) => s.cards);
+  const vault=pack(useStore());
   const toast = useToast((s) => s.push);
   const [items, setItems] = useState<SimItem[]>([{ providerKey: 'gopay', text: '', offset: 0 }]);
   const [steps, setSteps] = useState<SimStep[] | null>(null);
@@ -851,11 +852,11 @@ function SimulatorTab({ canSend, onSent }: { canSend: boolean; onSent: () => Pro
     setServer(null);
     setSteps(
       simulate(
-        list.filter((x) => x.text.trim()).map((x) => ({
-          parsed: parseNotification({ packageName: packageOf(x.providerKey), ...splitText(x.text) }),
-          postedAt: now + x.offset,
-          accountId: matchProviderCard(x.providerKey, cards),
-        })),
+        list.filter(x=>x.text.trim()).map(x=>{
+          const parsed=parseNotification({packageName:packageOf(x.providerKey),...splitText(x.text)});
+          const route=routeNotification(vault,{family:parsed.family,direction:parsed.direction,text:x.text,merchant:parsed.counterparty??'',categoryId:null});
+          return {parsed,postedAt:now+x.offset,accountId:route?.accountId,mode:route?'auto_post':'review_first'};
+        }),
       ),
     );
   };

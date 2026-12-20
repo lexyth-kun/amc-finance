@@ -1,3 +1,4 @@
+import {books,unpack} from '../src/lib/workspaces.ts';
 import {partnerView,type Snapshot} from '../src/lib/sharing.ts';
 /**
  * Endpoint Auto-Catat Notifikasi.
@@ -189,7 +190,7 @@ const publicEvent = (e: EventRow) => ({
 export async function autoNotifMeta(db: D1Database, owner: Owner) {
   const [ops, review] = await Promise.all([
     db.prepare('SELECT MAX(seq) AS seq FROM auto_transaction_ops WHERE vault_id = ? AND COALESCE(actor_id,vault_id) = ?').bind(owner.vaultId,owner.userId).first<{ seq: number | null }>(),
-    db.prepare("SELECT COUNT(*) AS n FROM notification_ingest_events WHERE user_id = ? AND status = 'needs_review'").bind(owner.userId).first<{ n: number }>(),
+    db.prepare("SELECT COUNT(*) AS n FROM notification_ingest_events WHERE user_id = ? AND vault_id = ? AND status = 'needs_review'").bind(owner.userId,owner.vaultId).first<{ n: number }>(),
   ]);
   return { feedSeq: ops?.seq ?? 0, reviewCount: review?.n ?? 0 };
 }
@@ -213,7 +214,7 @@ export async function handleNotifications(request: Request, db: D1Database, path
       db.prepare('SELECT * FROM notification_devices WHERE user_id = ? ORDER BY created_at').bind(owner.userId).all<DeviceRow>(),
       loadRules(db, owner.userId),
       autoNotifMeta(db, owner),
-      db.prepare('SELECT status, COUNT(*) AS n FROM notification_ingest_events WHERE user_id = ? GROUP BY status').bind(owner.userId).all<{ status: EventStatus; n: number }>(),
+      db.prepare('SELECT status, COUNT(*) AS n FROM notification_ingest_events WHERE user_id = ? AND vault_id = ? GROUP BY status').bind(owner.userId,owner.vaultId).all<{ status: EventStatus; n: number }>(),
     ]);
     return json({
       devices: devices.results.map((d) => publicDevice(d, now)), rules, ...meta,
@@ -228,6 +229,7 @@ export async function handleNotifications(request: Request, db: D1Database, path
       .bind(owner.vaultId, owner.userId, after)
       .all<{ seq: number; op: string; transaction_id: string; payload_json: string }>();
     return json({
+      vaultId:owner.vaultId,
       ops: results.map((r) => ({ seq: r.seq, op: r.op, txId: r.transaction_id, payload: JSON.parse(r.payload_json) as unknown })),
       more: results.length === 500,
       ...(await autoNotifMeta(db, owner)),
@@ -305,9 +307,9 @@ export async function handleNotifications(request: Request, db: D1Database, path
     const { results } = await db
       .prepare(
         `SELECT * FROM notification_ingest_events
-         WHERE user_id = ? AND status IN (${statuses.map(() => '?').join(', ')}) AND seq < ? ORDER BY seq DESC LIMIT 50`,
+         WHERE user_id = ? AND vault_id = ? AND status IN (${statuses.map(() => '?').join(', ')}) AND seq < ? ORDER BY seq DESC LIMIT 50`,
       )
-      .bind(owner.userId, ...statuses, before)
+      .bind(owner.userId,owner.vaultId, ...statuses, before)
       .all<EventRow>();
     return json({ events: results.map(publicEvent), more: results.length === 50 });
   }
@@ -324,7 +326,7 @@ export async function handleNotifications(request: Request, db: D1Database, path
         const data=owner.vaultId===owner.userId?raw:partnerView(raw);
         if(data.space||data.spaces){
           const id=patch.workspaceId??ev.workspace_id;
-          const target=id===(data.space?.id??'personal')?{...data,archived:data.space?.archived}:data.spaces?.find(b=>b.id===id);
+          const target=books(unpack(data,[])).find(book=>book.id===id);
           const card=patch.accountId===undefined?ev.account_id:patch.accountId;
           if(!target||target.archived||(card&&!target.cards?.some(c=>c.id===card))){
             if(action==='separate'){

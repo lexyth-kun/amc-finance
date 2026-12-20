@@ -1045,7 +1045,7 @@ export default function SettingsPage() {
               <div className="border-t border-line pt-4">
                 <button
                   onClick={() => {
-                    if (window.confirm('Hapus seluruh data workspace saat ini dan mulai dari kosong?')) state.reset();
+                    if (window.confirm('Hapus seluruh data ruang ini beserta sisi transfer terkait di ruang lain?')) state.reset();
                   }}
                   className="inline-flex items-center gap-1.5 text-sm font-semibold text-danger hover:underline"
                 >
