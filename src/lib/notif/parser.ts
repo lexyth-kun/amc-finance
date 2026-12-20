@@ -354,7 +354,7 @@ function cleanCounterparty(raw: string): string | null {
 }
 
 function extractCounterparty(text: string, direction: Direction | null): string | null {
-  const name = String.raw`([A-Za-z0-9][^.!;|\n]{1,60})`;
+  const name = String.raw`([A-Za-z0-9](?:[^.!;|\n]|\.(?=\w)){1,60})`;
   const src = text.replace(/\b(PT|CV|UD)\.\s*/g, '$1 ');
   const pats =
     direction === 'income'

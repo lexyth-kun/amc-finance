@@ -1,3 +1,5 @@
+import {routeNotification} from '../src/lib/notif/routing.ts';
+import {partnerView,type Snapshot} from '../src/lib/sharing.ts';
 /**
  * Alur satu notifikasi: parse → simpan sekali → putuskan (catat / tinjau / duplikat) → cocokkan transfer.
  *
@@ -47,6 +49,7 @@ export interface EventRow {
   confidence: string;
   status: EventStatus;
   reason: string;
+  workspace_id?:string|null;
   account_id: string | null;
   category_id: string | null;
   linked_transaction_id: string | null;
@@ -162,7 +165,7 @@ export function buildTransaction(e: EventRow, patch: Partial<{ note: string; dat
     type: direction,
     amount: e.parsed_amount!,
     note: patch.note || e.parsed_counterparty || `${label}${provider ? ` ${provider.name.split(' / ')[0]}` : ''}`,
-    cardId: e.account_id,
+    cardId: e.account_id, workspaceId:e.workspace_id??undefined,
     date: patch.date ?? localDate(e.posted_at, e.tz_offset_min),
     categoryId: e.category_id ?? '',
     pending: false,
@@ -293,6 +296,12 @@ export async function ingestNotification(db: D1Database, owner: Owner, input: In
     return { stored: false, status: 'rejected', reason: 'sensitive', message: parsed.message, ...none };
   }
 
+  const stored=await db.prepare('SELECT data_json FROM vaults WHERE id=?').bind(owner.vaultId).first<{data_json:string}>();
+  const raw=JSON.parse(stored?.data_json??'{}') as Snapshot;
+  const vault=owner.userId===owner.vaultId?raw:partnerView(raw);
+  const scoped=!!(vault.space||vault.spaces);
+  const route=scoped?routeNotification(vault,{family:parsed.family,direction:parsed.direction,
+    text:input.title+' '+input.body,merchant:parsed.counterparty??'',categoryId:rule.categoryId}):null;
   const bodyHash = await sha256Hex(normalizeText(input.title, input.body));
   const eventId = (await sha256Hex([input.deviceId, input.packageName, input.notifKey, input.postedAt, bodyHash].join('\n'))).slice(0, 24);
   const keepText = !(parsed.verdict === 'ignored' && PRIVATE_REASONS.has(parsed.reason));
@@ -303,15 +312,15 @@ export async function ingestNotification(db: D1Database, owner: Owner, input: In
       `INSERT OR IGNORE INTO notification_ingest_events (
          event_id, user_id, vault_id, device_id, package_name, provider_family, notif_key, title, body_sanitized, body_hash,
          posted_at, tz_offset_min, received_at, parsed_direction, parsed_amount, parsed_fee, parsed_counterparty, parsed_ref_id,
-         parsed_kind, mentions_json, semantic_hash, confidence, status, reason, account_id, category_id
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'received', '', ?, ?)`,
+         parsed_kind, mentions_json, semantic_hash, confidence, status, reason, account_id, category_id, workspace_id
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'received', '', ?, ?, ?)`,
     )
     .bind(
       eventId, owner.userId, owner.vaultId, input.deviceId, input.packageName, parsed.family, input.notifKey,
       keepText ? sanitizeBody(normalizeText(input.title)).slice(0, 120) : '', keepText ? sanitizeBody(normalizeText(input.body)) : '', bodyHash,
       input.postedAt, input.tzOffsetMin, now, parsed.direction, parsed.amount, parsed.fee, parsed.counterparty, parsed.refId,
       parsed.kind, JSON.stringify(parsed.mentions), semantic ? (await sha256Hex(semantic)).slice(0, 24) : null, parsed.confidence,
-      rule.accountId, rule.categoryId,
+      scoped?route?.accountId??null:rule.accountId, scoped?route?.categoryId??null:rule.categoryId,route?.workspaceId??null,
     )
     .run();
 
@@ -337,6 +346,11 @@ export async function ingestNotification(db: D1Database, owner: Owner, input: In
     .all<EventRow>();
 
   const decision = decide(parsed, toEngine(row), results.map(toEngine), rule.mode);
+  if(scoped&&!route&&decision.status==='auto_posted'){
+    decision.status='needs_review';
+    decision.reason='ambiguous_workspace';
+    decision.message='Periksa rekening dan ruang tujuan.';
+  }
   const token = randomHex(12);
   const txId = decision.status === 'auto_posted' ? `auto-${eventId}` : null;
   const statements = [
@@ -372,6 +386,7 @@ export interface PostOverrides {
   amount?: number;
   fee?: number;
   note?: string;
+  workspaceId?:string;
   categoryId?: string | null;
   accountId?: string | null;
   date?: string;
@@ -386,11 +401,13 @@ export async function postEvent(db: D1Database, ev: EventRow, o: PostOverrides, 
   if (direction !== 'expense' && direction !== 'income') throw new ApiError(400, 'NEED_DIRECTION', 'Pilih dulu: pengeluaran atau pemasukan.');
   if (!amount || !Number.isSafeInteger(amount) || amount <= 0) throw new ApiError(400, 'NEED_AMOUNT', 'Isi nominal transaksinya dulu.');
   const fee = direction === 'expense' ? Math.max(0, Math.round(o.fee ?? ev.parsed_fee)) : 0;
+  if(!Number.isSafeInteger(fee))throw new ApiError(400,"BAD_FEE","Biaya tidak valid.");
   if (o.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(o.date)) throw new ApiError(400, 'BAD_DATE', 'Tanggal tidak valid.');
 
   const txId = `auto-${ev.event_id}`;
   const next: EventRow = {
     ...ev, parsed_direction: direction, parsed_amount: amount, parsed_fee: fee, linked_transaction_id: txId,
+    workspace_id:o.workspaceId??ev.workspace_id,
     account_id: o.accountId === undefined ? ev.account_id : o.accountId,
     category_id: o.categoryId === undefined ? ev.category_id : o.categoryId,
   };
@@ -401,10 +418,10 @@ export async function postEvent(db: D1Database, ev: EventRow, o: PostOverrides, 
       .prepare(
         `UPDATE notification_ingest_events
          SET status = 'auto_posted', resolution = ?, resolved_at = ?, claim_token = ?, linked_transaction_id = ?,
-             parsed_direction = ?, parsed_amount = ?, parsed_fee = ?, account_id = ?, category_id = ?
+             parsed_direction = ?, parsed_amount = ?, parsed_fee = ?, account_id = ?, category_id = ?, workspace_id = ?
          WHERE event_id = ? AND status = ?`,
       )
-      .bind(resolution, now, token, txId, direction, amount, fee, next.account_id, next.category_id, ev.event_id, from),
+      .bind(resolution, now, token, txId, direction, amount, fee, next.account_id, next.category_id,next.workspace_id??null, ev.event_id, from),
     opStatement(db, ev.vault_id, { key: `${ev.event_id}:post`, op: 'upsert', txId, payload: tx }, token, 1, now),
   ]);
   if ((claim.meta?.changes ?? 0) !== 1) throw new ApiError(409, 'ALREADY_RESOLVED', 'Notifikasi ini sudah diproses.');

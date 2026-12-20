@@ -1,3 +1,4 @@
+import { WorkspaceRules } from './WorkspaceRules';
 import { Link, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { books, info, type Kind, type Space } from '../lib/workspaces';
@@ -104,6 +105,7 @@ export function Workspaces() {
   const all = books(s);
   return (
     <section className="space-y-4">
+      <WorkspaceRules />
       <h1 className="text-xl font-bold">Ruang keuangan</h1>
       <p className="text-sm text-muted">
         Saldo tunai dan debit saat ini. Pilih ruang untuk mengubah nama, ikon, atau status arsip.

@@ -1,3 +1,4 @@
+import {partnerView,type Snapshot} from '../src/lib/sharing.ts';
 /**
  * Endpoint Auto-Catat Notifikasi.
  *
@@ -180,7 +181,7 @@ const publicEvent = (e: EventRow) => ({
   id: e.event_id, seq: e.seq, deviceId: e.device_id, packageName: e.package_name, provider: e.provider_family, title: e.title, body: e.body_sanitized,
   postedAt: e.posted_at, receivedAt: e.received_at, direction: e.parsed_direction, amount: e.parsed_amount, fee: e.parsed_fee,
   counterparty: e.parsed_counterparty, refId: e.parsed_ref_id, kind: e.parsed_kind, confidence: e.confidence, status: e.status,
-  reason: e.reason, accountId: e.account_id, categoryId: e.category_id, transactionId: e.linked_transaction_id,
+  workspaceId:e.workspace_id,reason: e.reason, accountId: e.account_id, categoryId: e.category_id, transactionId: e.linked_transaction_id,
   duplicateOf: e.duplicate_of_event_id, transferPeerId: e.transfer_peer_event_id, resolution: e.resolution,
 });
 
@@ -313,13 +314,29 @@ export async function handleNotifications(request: Request, db: D1Database, path
   if (area === 'events' && id && action && method === 'POST') {
     const ev = await getEvent(db, id, owner.userId);
     if (!ev) throw new ApiError(404, 'NOT_FOUND', 'Notifikasi tidak ditemukan.');
+    if(ev.vault_id!==owner.vaultId)throw new ApiError(409,'VAULT_CHANGED','Kembali ke ruang asal notifikasi.');
     switch (action) {
       case 'approve':
-        await postEvent(db, ev, await readJson<PostOverrides>(request, MAX_BODY), 'approved', now);
+      case 'separate': {
+        const patch = action==='approve'?await readJson<PostOverrides>(request,MAX_BODY):{};
+        const row=await db.prepare('SELECT data_json FROM vaults WHERE id=?').bind(owner.vaultId).first<{data_json:string}>();
+        const raw=JSON.parse(row?.data_json??'{}') as Snapshot;
+        const data=owner.vaultId===owner.userId?raw:partnerView(raw);
+        if(data.space||data.spaces){
+          const id=patch.workspaceId??ev.workspace_id;
+          const target=id===(data.space?.id??'personal')?{...data,archived:data.space?.archived}:data.spaces?.find(b=>b.id===id);
+          const card=patch.accountId===undefined?ev.account_id:patch.accountId;
+          if(!target||target.archived||(card&&!target.cards?.some(c=>c.id===card))){
+            if(action==='separate'){
+              await db.prepare("UPDATE notification_ingest_events SET status='needs_review',reason='ambiguous_workspace' WHERE event_id=? AND status='duplicate_suppressed'").bind(ev.event_id).run();
+              break;
+            }
+            throw new ApiError(400,'WORKSPACE_REQUIRED','Pilih ruang dan rekening yang sesuai.');
+          }
+        }
+        await postEvent(db,ev,patch,action==='approve'?'approved':'separate',now);
         break;
-      case 'separate':
-        await postEvent(db, ev, {}, 'separate', now);
-        break;
+      }
       case 'dismiss':
         await dismissEvent(db, ev, now);
         break;

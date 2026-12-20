@@ -53,6 +53,7 @@ export function isSemanticDuplicate(earlier: EngineEvent, later: EngineEvent): b
   if (earlier.id === later.id || earlier.family !== later.family) return false;
   if (!later.direction || later.amount === null) return false;
   if (earlier.direction !== later.direction || earlier.amount !== later.amount) return false;
+  if (earlier.accountId && later.accountId && earlier.accountId !== later.accountId && !later.refId) return false;
   if (refsDiffer(earlier.refId, later.refId)) return false;
   const gap = Math.abs(later.postedAt - earlier.postedAt);
   if (gap <= DUPLICATE_WINDOW_S) return true;

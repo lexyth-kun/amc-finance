@@ -20,6 +20,7 @@ export const COLLECTIONS = [
 ] as const;
 
 export interface VaultData {
+  rules?: Book['rules'];
   space?: Space;
   spaces?: Book[];
   sharedPersonal?: boolean;
@@ -108,6 +109,7 @@ export function mergeVault(
     autoCursor: Math.max(local.autoCursor ?? 0, remote.autoCursor ?? 0),
   };
   if (local.spaces || remote.spaces) {
+    merged.rules = mergeList(base?.rules, local.rules, remote.rules, hasBase, prefer) as Book['rules'];
     merged.space = pick(base?.space, local.space, remote.space, hasBase, prefer);
     merged.sharedPersonal = remote.sharedPersonal ?? local.sharedPersonal;
     merged.partnerCursor = Math.max(remote.partnerCursor ?? 0, local.partnerCursor ?? 0);
@@ -122,6 +124,7 @@ export function mergeVault(
         ...l,
         ...pick(b && info(b), info(l), info(r), !!b, prefer),
         ...lists,
+        rules: mergeList(b?.rules, l.rules, r.rules, !!b, prefer) as Book['rules'],
         budgets: mergeRecord(b?.budgets, l.budgets, r.budgets, !!b, prefer),
       } as Book;
     });

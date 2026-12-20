@@ -46,6 +46,7 @@ export interface NotifEvent {
   reason: string;
   accountId: string | null;
   categoryId: string | null;
+  workspaceId?:string;
   duplicateOf: string | null;
   transferPeerId: string | null;
   resolution: string | null;
@@ -69,6 +70,7 @@ export interface ServerSimResult {
 }
 
 export interface ApproveInput {
+  workspaceId?:string;
   direction?: Direction;
   amount?: number;
   fee?: number;

@@ -1,3 +1,4 @@
+import type { Classification } from './notif/routing.ts';
 import type {
   Asset,
   Bill,
@@ -20,6 +21,7 @@ export interface Space {
   archived?: boolean;
 }
 export interface Ledger {
+  rules?: Classification[];
   cards: Card[];
   transactions: Transaction[];
   categories: Category[];
@@ -45,7 +47,19 @@ export const defaults: Space[] = [
 
 export function ledger(s: Ledger): Ledger {
   const { cards, transactions, categories, bills, assets, goals, mortgages, installments, loans, budgets } = s;
-  return { cards, transactions, categories, bills, assets, goals, mortgages, installments, loans, budgets };
+  return {
+    rules: s.rules ?? [],
+    cards,
+    transactions,
+    categories,
+    bills,
+    assets,
+    goals,
+    mortgages,
+    installments,
+    loans,
+    budgets,
+  };
 }
 export function info({ id, name, icon, kind, archived }: Space): Space {
   return { id, name, icon, kind, archived };

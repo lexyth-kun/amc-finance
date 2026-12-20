@@ -1,11 +1,11 @@
-import {pack} from './workspaces';
+import {pack,books,project} from './workspaces';
 import {partnerView,partnerWrite,type Snapshot} from './sharing';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { useEffect } from 'react';
 import { useStore } from './store';
 import { guessCategoryId } from './receiptParser';
-import { applyOps, type FeedOp } from './autoFeed';
+import { applyWorkspaceOps, type FeedOp } from './autoFeed';
 import { useAutoNotif } from './autoNotif';
 import { countUserRecords, mergeVault, withoutDemo, type VaultData } from './vaultMerge';
 
@@ -729,11 +729,11 @@ export const useAuthSync = create<AuthSyncState>()(
             useAutoNotif.setState({ reviewCount });
             if (ops.length === 0) break;
             useStore.setState((s) => {
-              const next = applyOps(s.transactions, ops, {
-                cards: s.cards, categories: s.categories, guessCategory: (text, type) => guessCategoryId(text, type, s.categories),
-              });
-              added += next.filter((t) => t.source === 'auto' && t.transferRole !== 'fee').length - s.transactions.filter((t) => t.source === 'auto' && t.transferRole !== 'fee').length;
-              return { transactions: next, autoCursor: ops[ops.length - 1].seq };
+              const before=books(s);
+              const next=applyWorkspaceOps(before,ops,guessCategoryId);
+              const count=(bs:typeof before)=>bs.reduce((n,b)=>n+b.transactions.filter(t=>t.source==='auto'&&t.transferRole!=='fee').length,0);
+              added+=count(next)-count(before);
+              return {...project(next,s.active.id),autoCursor:ops[ops.length-1].seq};
             });
             if (!more) break;
           }

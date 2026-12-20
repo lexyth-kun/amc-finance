@@ -46,3 +46,43 @@ it('partner cannot read or replace private data via join, feed, sync, conflict o
   expect(own.spaces.map((x: { id: string }) => x.id)).toEqual(['amc', 'shared']);
   expect(own.spaces[1].transactions).toEqual([{ id: 'house' }]);
 });
+
+import { applyWorkspaceOps } from '../src/lib/autoFeed.ts';
+import { routeNotification } from '../src/lib/notif/routing.ts';
+
+it('routes signed notifications by a unique pocket, deduplicates and requires explicit ambiguous confirmation', async () => {
+  const data = pack(unpack({}, []));
+  const amc = data.spaces.find((b) => b.id === 'amc')!;
+  amc.cards = [{ id: 'j1', notificationKey: 'Kantong Bisnis', notificationProvider: 'gopay' } as Card];
+  amc.categories = [{ id: 'hosting', name: 'Hosting', kind: 'expense', icon: '', color: '' }];
+  amc.rules = [
+    { id: 'a', cardId: 'j1', merchant: 'Altare.gg', description: 'Pembayaran', fromCategory: '', toCategory: 'hosting' },
+  ];
+  const env = { DB: createTestDb(), REGISTRATION_OPEN: 'true' };
+  const { token } = await registerUser(env, 'pocket@test.id', data);
+  const phone = await pairPhone(env, token);
+  const send = (text: string) => notify(env, phone, 'com.gojek.gopay', text);
+  const body = 'Pembayaran Rp25.000 di Altare.gg berhasil. Kantong Bisnis';
+  expect((await send(body)).json.status).toBe('auto_posted');
+  expect((await send(body)).json.status).toBe('duplicate_suppressed');
+  const ambiguous = await send('Pembayaran Rp30.000 berhasil');
+  expect(ambiguous.json.status).toBe('needs_review');
+  const approve = (body: object) =>
+    call(env, 'POST', '/api/v1/notifications/events/' + ambiguous.json.eventId + '/approve', { body, token });
+  expect((await approve({})).status).toBe(400);
+  expect((await approve({ workspaceId: 'freelance', accountId: 'j1' })).status).toBe(400);
+  expect((await approve({ workspaceId: 'freelance', accountId: null })).status).toBe(200);
+  const ops = (await call(env, 'GET', '/api/v1/notifications/feed', { token })).json.ops;
+  expect(ops).toHaveLength(2);
+  const all = applyWorkspaceOps(books(unpack(data, [])), ops, () => '');
+  expect(all.find((b) => b.id === 'amc')?.transactions[0]).toMatchObject({
+    categoryId: 'hosting',
+    cardId: 'j1',
+    amount: 25000,
+  });
+  expect(all.find((b) => b.id === 'freelance')?.transactions[0].amount).toBe(30000);
+  expect(all[0].transactions).toHaveLength(0);
+  const signal = { direction: 'expense' as const, family: 'gopay', merchant: 'Altare.gg', text: body, categoryId: null };
+  data.cards = [...amc.cards];
+  expect(routeNotification(data, signal)).toBeNull();
+});

@@ -1,3 +1,4 @@
+import type { Book } from './workspaces.ts';
 /**
  * Menerapkan transaksi Auto-Catat dari server ke daftar transaksi lokal.
  *
@@ -37,8 +38,14 @@ function complete(payload: FeedOp['payload'], id: string, ctx: Context): Transac
   return {
     ...t,
     id,
-    cardId: cardOk ? t.cardId : matchProviderCard(String(payload.provider ?? ''), ctx.cards),
-    categoryId: catOk ? t.categoryId : (ctx.guessCategory?.(t.note, t.type) ?? ctx.categories.filter((c) => c.kind === t.type).at(-1)?.id ?? ''),
+    cardId: cardOk ? t.cardId : payload.workspaceId ? null : matchProviderCard(String(payload.provider ?? ''), ctx.cards),
+    categoryId: catOk
+      ? t.categoryId
+      : payload.workspaceId
+        ? t.transferRole === 'fee'
+          ? 'admin'
+          : ''
+        : (ctx.guessCategory?.(t.note, t.type) ?? ctx.categories.filter((c) => c.kind === t.type).at(-1)?.id ?? ''),
   };
 }
 
@@ -54,4 +61,36 @@ export function applyOps(transactions: Transaction[], ops: FeedOp[], ctx: Contex
     } else if (o.op === 'delete') byId.delete(o.txId);
   }
   return [...byId.values()];
+}
+
+// Resolve patches against the current location, including entries moved by the user.
+export function applyWorkspaceOps(
+  all: Book[],
+  ops: FeedOp[],
+  guess: (text: string, type: Transaction['type'], categories: Category[]) => string,
+) {
+  const byId = new Map(all.flatMap((b) => b.transactions.map((t) => [t.id, b.id] as const)));
+  const groups = new Map<string, FeedOp[]>();
+  for (const op of ops) {
+    const id =
+      byId.get(op.txId) ??
+      op.payload.workspaceId ??
+      all.find((b) => op.payload.cardId && b.cards.some((c) => c.id === op.payload.cardId))?.id;
+    const target = all.find((b) => b.id === id) ?? all.find((b) => b.id === 'personal') ?? all[0];
+    byId.set(op.txId, target.id);
+    if (!groups.has(target.id)) groups.set(target.id, []);
+    groups.get(target.id)!.push(op);
+  }
+  return all.map((b) =>
+    !groups.has(b.id)
+      ? b
+      : {
+          ...b,
+          transactions: applyOps(b.transactions, groups.get(b.id)!, {
+            cards: b.cards,
+            categories: b.categories,
+            guessCategory: (text, type) => guess(text, type, b.categories),
+          }),
+        },
+  );
 }

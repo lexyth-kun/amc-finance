@@ -3,6 +3,8 @@ export type ID = string;
 export type CardType = 'credit' | 'debit' | 'paylater' | 'loan' | 'cash';
 
 export interface Card {
+  notificationKey?: string;
+  notificationProvider?: string;
   id: ID;
   type: CardType;
   bank: string;

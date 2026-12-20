@@ -1,3 +1,5 @@
+import {books} from '../lib/workspaces';
+import {WorkspaceRules} from '../components/WorkspaceRules';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -353,7 +355,7 @@ function SetupSheet({ creds, onClose }: { creds: { deviceId: string; secret: str
 /* ==================== BANK & E-WALLET ==================== */
 
 function AppsTab({ rules, setRules }: { rules: NotifRule[]; setRules: (r: NotifRule[]) => void }) {
-  const cards = useStore((s) => s.cards);
+  const cards = books(useStore()).flatMap(b=>b.cards);
   const toast = useToast((s) => s.push);
   const [editing, setEditing] = useState<NotifRule | null>(null);
 
@@ -370,10 +372,10 @@ function AppsTab({ rules, setRules }: { rules: NotifRule[]; setRules: (r: NotifR
   return (
     <div>
       <p className="mb-3 text-sm text-muted">Hanya aplikasi yang aktif di sini yang dibaca. Aplikasi lain di HP-mu tidak pernah disentuh.</p>
+      <WorkspaceRules/>
       <ul className="card divide-y divide-line overflow-hidden">
         {rules.map((r) => {
-          const cardId = r.accountId ?? matchProviderCard(r.providerKey, cards);
-          const card = cards.find((c) => c.id === cardId);
+          const n=cards.filter(c=>c.notificationProvider===r.providerKey).length;
           return (
             <li key={r.providerKey} className="flex items-center gap-3 px-3.5 py-2.5">
               <button type="button" onClick={() => setEditing(r)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Atur ${r.displayName}`}>
@@ -381,7 +383,7 @@ function AppsTab({ rules, setRules }: { rules: NotifRule[]; setRules: (r: NotifR
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-semibold">{r.displayName}</span>
                   <span className="block truncate text-[12.5px] text-muted">
-                    {r.mode === 'auto_post' ? 'Otomatis catat' : 'Review dulu'} · {card ? card.name || card.bank : 'Tanpa dompet'}
+                    {r.mode === 'auto_post' ? 'Otomatis catat' : 'Review dulu'} · {n} rekening
                   </span>
                 </span>
               </button>
@@ -426,14 +428,14 @@ function AppsTab({ rules, setRules }: { rules: NotifRule[]; setRules: (r: NotifR
 }
 
 function RuleSheet({ rule, onClose, onSave, onRemove }: { rule: NotifRule; onClose: () => void; onSave: (r: NotifRule) => Promise<void>; onRemove: (key: string) => Promise<void> }) {
-  const cards = useStore((s) => s.cards);
+
   const categories = useStore((s) => s.categories);
   const builtin = providerByKey(rule.providerKey);
   const isNew = !rule.providerKey;
   const [r, setR] = useState(rule);
   const [pkg, setPkg] = useState('');
   const [error, setError] = useState('');
-  const autoCard = cards.find((c) => c.id === matchProviderCard(rule.providerKey, cards));
+
 
   const withPkg = (): string[] | null => {
     const v = pkg.trim();
@@ -477,13 +479,6 @@ function RuleSheet({ rule, onClose, onSave, onRemove }: { rule: NotifRule; onClo
           ) : (
             <p className="rounded-2xl bg-surface-2 px-3.5 py-3 text-sm text-muted">Aplikasi tambahan selalu masuk review dulu, karena format kalimatnya belum dikenal.</p>
           )}
-        </div>
-        <div>
-          <Label>Masuk ke dompet</Label>
-          <select className="field" value={r.accountId ?? ''} onChange={(e) => setR({ ...r, accountId: e.target.value || null })}>
-            <option value="">{autoCard ? `Otomatis: ${autoCard.name || autoCard.bank}` : 'Otomatis (cocokkan nama dompet)'}</option>
-            {cards.map((c) => <option key={c.id} value={c.id}>{c.name || c.bank}{c.last4 ? ` •${c.last4}` : ''}</option>)}
-          </select>
         </div>
         <div>
           <Label>Kategori bawaan</Label>
@@ -619,12 +614,12 @@ function ReviewTab({ rules, reload }: { rules: NotifRule[]; reload: () => Promis
       )}
 
       {items.map((ev) => {
-        const complete = ev.direction !== null && ev.amount !== null;
+        const complete = !!ev.workspaceId && ev.direction !== null && ev.amount !== null;
         return (
           <section key={ev.id} className="card p-4" data-testid="review-item">
             <EventHead ev={ev} rules={rules} />
             <EventText ev={ev} />
-            <p className="mt-2 text-[13px] font-medium text-warn">{REASON_TEXT[ev.reason] ?? 'Perlu dicek'}</p>
+            <p className="mt-2 text-[13px] font-medium text-warn">{ev.reason==='ambiguous_workspace'?'Pilih ruang dan rekening tujuan.':REASON_TEXT[ev.reason] ?? 'Perlu dicek'}</p>
             <div className="mt-3 flex gap-2">
               <button
                 type="button"
@@ -655,25 +650,26 @@ function ReviewTab({ rules, reload }: { rules: NotifRule[]; reload: () => Promis
   );
 }
 
-function ApproveSheet({ ev, rules, onClose, onApprove }: { ev: NotifEvent; rules: NotifRule[]; onClose: () => void; onApprove: (o: { direction: Direction; amount: number; fee: number; note: string; categoryId: string; accountId: string | null; date: string }) => Promise<void> }) {
-  const cards = useStore((s) => s.cards);
-  const categories = useStore((s) => s.categories);
-  const rule = rules.find((r) => r.providerKey === ev.provider);
+function ApproveSheet({ ev, rules, onClose, onApprove }: { ev: NotifEvent; rules: NotifRule[]; onClose: () => void; onApprove: (o: { workspaceId:string; direction: Direction; amount: number; fee: number; note: string; categoryId: string; accountId: string | null; date: string }) => Promise<void> }) {
+  const all=books(useStore()).filter(b=>!b.archived);
+  const [space,setSpace]=useState(ev.workspaceId??'');
+  const target=all.find(b=>b.id===space);
+  const cards=target?.cards??[], categories=target?.categories??[];
   const [direction, setDirection] = useState<Direction>(ev.direction ?? 'expense');
   const [amount, setAmount] = useState(ev.amount ?? 0);
   const [fee, setFee] = useState(ev.fee);
   const [note, setNote] = useState(ev.counterparty ?? providerName(ev.provider, rules));
-  const [accountId, setAccountId] = useState(ev.accountId ?? rule?.accountId ?? matchProviderCard(ev.provider, cards) ?? '');
+  const [accountId, setAccountId] = useState(ev.accountId ?? '');
   const [categoryId, setCategoryId] = useState(ev.categoryId ?? '');
-  const d = new Date(ev.postedAt);
-  const [date, setDate] = useState(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+  const [date,setDate]=useState(new Date(ev.postedAt+7*3600000).toISOString().slice(0,10));
   const [error, setError] = useState('');
   const options = categories.filter((c) => c.kind === direction);
   const chosen = options.some((c) => c.id === categoryId) ? categoryId : guessCategoryId(note, direction, categories);
 
   const save = () => {
     if (amount <= 0) return setError('Isi nominalnya dulu.');
-    void onApprove({ direction, amount, fee: direction === 'expense' ? fee : 0, note: note.trim(), categoryId: chosen, accountId: accountId || null, date });
+    if(!target)return setError('Pilih ruang tujuan.');
+    void onApprove({ workspaceId:space, direction, amount, fee: direction === 'expense' ? fee : 0, note: note.trim(), categoryId: chosen, accountId: accountId || null, date });
   };
 
   return (
@@ -688,6 +684,10 @@ function ApproveSheet({ ev, rules, onClose, onApprove }: { ev: NotifEvent; rules
           {direction === 'expense' && <label><Label>Biaya admin (Rp)</Label><input className="field num" inputMode="numeric" value={formatInput(fee)} placeholder="0" onChange={(e) => setFee(parseAmount(e.target.value))} /></label>}
         </div>
         <label className="block"><Label>Catatan</Label><input className="field" maxLength={120} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+        <label className="block"><Label>Ruang tujuan</Label>
+          <select className="field" value={space} onChange={e=>{setSpace(e.target.value);setAccountId('');setCategoryId('')}}>
+            <option value="">Pilih ruang</option>{all.map(b=><option key={b.id} value={b.id}>{b.icon} {b.name}</option>)}
+          </select></label>
         <label className="block"><Label>Dompet</Label>
           <select className="field" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
             <option value="">Tanpa dompet</option>
