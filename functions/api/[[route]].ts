@@ -30,6 +30,13 @@ import {
   ApiError, CORS_HEADERS, fromHex, hitThrottle, json, parseJson, randomHex, secretEquals, sha256Hex, throttleCount, toHex,
   type D1Database,
 } from '../../server/http.ts';
+import { partnerView, partnerWrite, type Snapshot } from '../../src/lib/sharing.ts';
+
+function visible(v: VaultRow, userId: string) {
+  const data = JSON.parse(v.data_json);
+  return v.id === userId ? data : partnerView(data);
+}
+
 import { autoNotifMeta, handleIngest, handleNotifications } from '../../server/notifications.ts';
 
 interface KVNamespace {
@@ -535,7 +542,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
           version: vault.version,
           updatedAt: vault.updated_at,
           updatedBy: vault.updated_by,
-          data: JSON.parse(vault.data_json),
+          data: visible(vault,user.id),
         },
       });
     }
@@ -586,14 +593,14 @@ export async function onRequest(context: PagesContext): Promise<Response> {
           version: vault.version,
           updatedAt: vault.updated_at,
           updatedBy: vault.updated_by,
-          data: JSON.parse(vault.data_json),
+          data: visible(vault,user.id),
         },
       });
     }
 
     // PUT /api/sync
     if (path === '/api/sync' && request.method === 'PUT') {
-      const body = await readBody<{ data?: unknown; baseVersion?: number }>(MAX_VAULT_CHARS);
+      const body = await readBody<{ data?: unknown; baseVersion?: number; vaultId?: string }>(MAX_VAULT_CHARS);
       if (typeof body.data !== 'object' || body.data === null) {
         return json({ error: 'Payload data sinkronisasi tidak valid.' }, 400);
       }
@@ -602,10 +609,20 @@ export async function onRequest(context: PagesContext): Promise<Response> {
       }
       const existing = await store.getVault(user.shared_vault_id);
       const expected = existing?.version ?? 0;
+      const previous = JSON.parse(existing?.data_json ?? '{}') as Snapshot;
+      const incoming = body.data as Snapshot;
+      const partner = user.id !== user.shared_vault_id;
+      if ((body.vaultId && body.vaultId !== user.shared_vault_id) ||
+          (partner && incoming.space?.id !== 'shared') || (!partner && incoming.space?.id === 'shared') ||
+          (!partner && previous.spaces && !incoming.spaces)) {
+        return json({error:'Ruang berubah. Masuk kembali sebelum menyimpan.',code:'VAULT_CHANGED'},426);
+      }
+      const next = partner ? partnerWrite(previous,incoming) :
+        {...incoming,sharedPersonal:previous.sharedPersonal,partnerCursor:previous.partnerCursor};
       const updated: VaultRow = {
         id: user.shared_vault_id,
         owner_user_id: existing?.owner_user_id ?? user.id,
-        data_json: JSON.stringify(body.data),
+        data_json: JSON.stringify(next),
         version: expected + 1,
         updated_at: new Date().toISOString(),
         updated_by: user.name,
@@ -617,7 +634,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
           {
             error: 'Ada perubahan lebih baru dari perangkat lain.',
             code: 'VERSION_CONFLICT',
-            vault: cur && { id: cur.id, version: cur.version, updatedAt: cur.updated_at, updatedBy: cur.updated_by, data: JSON.parse(cur.data_json) },
+            vault: cur && { id: cur.id, version: cur.version, updatedAt: cur.updated_at, updatedBy: cur.updated_by, data: visible(cur,user.id) },
           },
           409,
         );
@@ -664,6 +681,17 @@ export async function onRequest(context: PagesContext): Promise<Response> {
       if (!partner) return json({ error: 'Kode Pasangan tidak ditemukan.' }, 404);
       if (partner.id === user.id) return json({ error: 'Tidak dapat menghubungkan ke kode akun sendiri.' }, 400);
 
+      if (partner.id !== partner.shared_vault_id) return json({error:'Gunakan kode pemilik ruang.'},400);
+      const current = await store.getVault(partner.id);
+      if (current) {
+        const data = JSON.parse(current.data_json) as Snapshot;
+        if (!data.sharedPersonal && !data.spaces?.some(b=>b.id==='shared')) {
+          const created = partnerWrite(data,{});
+          if (!(await store.saveVault({...current,data_json:JSON.stringify(created), version:current.version+1},current.version))) {
+            return json({error:'Data berubah. Coba lagi.'},409);
+          }
+        }
+      }
       await store.updateUserSharedVault(user.id, partner.shared_vault_id);
       const vault = await store.getVault(partner.shared_vault_id);
       const updatedUser: UserRow = { ...user, shared_vault_id: partner.shared_vault_id };
@@ -677,7 +705,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
               version: vault.version,
               updatedAt: vault.updated_at,
               updatedBy: vault.updated_by,
-              data: JSON.parse(vault.data_json),
+              data: visible(vault,user.id),
             }
           : null,
       });
@@ -697,7 +725,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
               version: vault.version,
               updatedAt: vault.updated_at,
               updatedBy: vault.updated_by,
-              data: JSON.parse(vault.data_json),
+              data: visible(vault,user.id),
             }
           : null,
       });

@@ -1,3 +1,4 @@
+import {Workspaces} from './components/Workspaces';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useStore } from './lib/store';
 import Layout from './components/Layout';
@@ -23,6 +24,8 @@ export default function App() {
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<RootRedirect />} />
+          <Route path="/workspaces" element={<Workspaces />} />
+          <Route path="/reports" element={<StatisticsPage />} />
           <Route path="/overview" element={<Overview />} />
 
           {/* Smart Capture: Scan Struk & Chat Catat */}

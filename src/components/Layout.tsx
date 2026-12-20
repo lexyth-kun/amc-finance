@@ -1,3 +1,4 @@
+import { WorkspaceBar } from './Workspaces';
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, BellRing, Plus, RefreshCw, Settings as Gear, User, X, Sparkles } from 'lucide-react';
@@ -440,6 +441,7 @@ function useAutoNotifToast() {
 }
 
 export default function Layout() {
+  const scope = useAuthSync(s=>s.user?.sharedVaultId??'local')+':'+useStore(s=>s.active.id);
   useAutoNotifToast();
   useTheme();
   useSyncEngine();
@@ -461,11 +463,12 @@ export default function Layout() {
     <div className="amc-shell">
       <div className="amc-stage">
         {!immersive && <AppTopBar onRefresh={() => void ptr.triggerRefresh()} refreshing={ptr.refreshing} />}
+        {!immersive && <WorkspaceBar />}
         {!immersive && <PullToRefreshIndicator pullPx={ptr.pullPx} pulling={ptr.pulling} ready={ptr.ready} refreshing={ptr.refreshing} />}
         {isChat ? (
           // Chat mengatur sendiri header, daftar pesan, dan kolom ketik setinggi layar
           <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <Outlet />
+            <Outlet key={scope} />
           </main>
         ) : (
           <main
@@ -478,7 +481,7 @@ export default function Layout() {
                 : 'pb-10 pt-4', // 2.5rem: ruang untuk tombol Scan yang menonjol di atas bilah navigasi
             )}
           >
-            <Outlet />
+            <Outlet key={scope} />
           </main>
         )}
         {!immersive && <FintechBottomNav />}

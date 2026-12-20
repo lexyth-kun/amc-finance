@@ -1,3 +1,4 @@
+import {useAuthSync} from '../lib/sync';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { MoreVertical } from 'lucide-react';
@@ -32,7 +33,10 @@ interface ChatMessage {
   createdAt: string;
 }
 
-const CHAT_STORAGE_KEY = 'amc-chat-v1';
+function chatKey(){
+  const user=useAuthSync.getState().user;
+  return ['amc-chat-v1',user?.id??'local',user?.sharedVaultId??'',useStore.getState().active.id].join(':');
+}
 
 const WELCOME_MSG: ChatMessage = {
   id: 'welcome',
@@ -56,7 +60,7 @@ const QUICK_CHIPS = [
 
 function loadChatHistory(): ChatMessage[] {
   try {
-    const raw = localStorage.getItem(CHAT_STORAGE_KEY);
+    const raw = localStorage.getItem(chatKey());
     if (raw) {
       const parsed = JSON.parse(raw) as ChatMessage[];
       if (Array.isArray(parsed) && parsed.length > 0) return parsed.slice(-40);
@@ -97,7 +101,7 @@ export default function ChatCapturePage() {
         ...m,
         imagePreview: m.imagePreview?.startsWith('data:') ? undefined : m.imagePreview,
       }));
-      localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(lean));
+      localStorage.setItem(chatKey(), JSON.stringify(lean));
     } catch {
       // storage quota full — ignore
     }
@@ -382,7 +386,7 @@ export default function ChatCapturePage() {
 
   const clearChat = () => {
     setMessages([WELCOME_MSG]);
-    localStorage.removeItem(CHAT_STORAGE_KEY);
+    localStorage.removeItem(chatKey());
     toast('Riwayat chat dibersihkan.', { badge: 'CLEAN!', tone: 'sky' });
   };
 

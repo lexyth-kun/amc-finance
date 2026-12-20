@@ -188,10 +188,10 @@ interface Op {
 function opStatement(db: D1Database, vaultId: string, o: Op, token: string, claims: number, now: number): D1PreparedStatement {
   return db
     .prepare(
-      `INSERT OR IGNORE INTO auto_transaction_ops (vault_id, op_key, op, transaction_id, payload_json, created_at)
-       SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM notification_ingest_events WHERE claim_token = ?) = ?`,
+      `INSERT OR IGNORE INTO auto_transaction_ops (vault_id, op_key, op, transaction_id, payload_json, created_at, actor_id)
+       SELECT ?, ?, ?, ?, ?, ?, (SELECT user_id FROM notification_ingest_events WHERE claim_token = ? LIMIT 1) WHERE (SELECT COUNT(*) FROM notification_ingest_events WHERE claim_token = ?) = ?`,
     )
-    .bind(vaultId, o.key, o.op, o.txId, JSON.stringify(o.payload ?? {}), now, token, claims);
+    .bind(vaultId, o.key, o.op, o.txId, JSON.stringify(o.payload ?? {}), now, token, token, claims);
 }
 
 export const getEvent = (db: D1Database, eventId: string, userId: string) =>
@@ -259,10 +259,10 @@ async function tryTransfer(db: D1Database, ev: EventRow, now: number): Promise<'
   const { results } = await db
     .prepare(
       `SELECT * FROM notification_ingest_events
-       WHERE vault_id = ? AND event_id <> ? AND status = 'auto_posted' AND no_transfer = 0
+       WHERE vault_id = ? AND user_id = ? AND event_id <> ? AND status = 'auto_posted' AND no_transfer = 0
          AND parsed_direction = ? AND posted_at BETWEEN ? AND ? LIMIT 50`,
     )
-    .bind(ev.vault_id, ev.event_id, ev.parsed_direction === 'expense' ? 'income' : 'expense', ev.posted_at - span, ev.posted_at + span)
+    .bind(ev.vault_id, ev.user_id, ev.event_id, ev.parsed_direction === 'expense' ? 'income' : 'expense', ev.posted_at - span, ev.posted_at + span)
     .all<EventRow>();
   const match = findTransferMatch({ ...toEngine(ev), status: 'auto_posted' }, results.map(toEngine));
   if (!match) return null;

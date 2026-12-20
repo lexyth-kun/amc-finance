@@ -1,3 +1,5 @@
+import {pack} from './workspaces';
+import {partnerView,partnerWrite,type Snapshot} from './sharing';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { useEffect } from 'react';
@@ -61,16 +63,8 @@ function detectDeviceName(): string {
 export function extractStoreSnapshot(): VaultSnapshot {
   const s = useStore.getState();
   return {
-    cards: s.cards,
-    transactions: s.transactions,
-    categories: s.categories,
-    bills: s.bills,
-    assets: s.assets,
-    goals: s.goals,
-    mortgages: s.mortgages,
-    installments: s.installments,
-    loans: s.loans,
-    budgets: s.budgets as unknown as Record<string, unknown>,
+    ...pack(s),
+    sharedPersonal:s.sharedPersonal, partnerCursor:s.partnerCursor,
     settings: s.settings as unknown as Record<string, unknown>,
     plan: s.plan as unknown as Record<string, unknown>,
     autoCursor: s.autoCursor ?? 0,
@@ -85,10 +79,7 @@ function applyStoreSnapshot(data: unknown) {
   // Pelanggan store dipanggil sinkron di dalam set(), jadi penanda ini cukup hidup selama blok ini.
   isApplyingRemote = true;
   try {
-    useStore.getState().reset();
-    if (data && typeof data === 'object' && Object.keys(data as Record<string, unknown>).length > 0) {
-      useStore.getState().importData(data as Parameters<ReturnType<typeof useStore.getState>['importData']>[0]);
-    }
+    useStore.getState().restore((data??{}) as never);
   } finally {
     isApplyingRemote = false;
   }
@@ -184,10 +175,15 @@ export interface LocalBackup {
   data: VaultSnapshot;
 }
 
+function backupOwner() {
+  const u=useAuthSync.getState().user;
+  return u ? u.id+'@'+u.sharedVaultId : '';
+}
+
 export async function listBackups(): Promise<LocalBackup[]> {
   const all = await idbVaults().catch(() => []);
   return all
-    .filter((v) => v.id.startsWith(BACKUP))
+    .filter((v) => v.id.startsWith(BACKUP) && v.ownerUserId === backupOwner())
     .map((v) => ({ id: v.id, createdAt: v.updatedAt, reason: v.updatedBy, records: countUserRecords(v.data), data: v.data }))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
@@ -198,7 +194,7 @@ async function backupLocal(reason: string): Promise<void> {
   if (countUserRecords(data) === 0) return;
   const now = new Date().toISOString();
   try {
-  await idbPut('vaults', { id: BACKUP + now, ownerUserId: '', data, version: 1, updatedAt: now, updatedBy: reason } satisfies IdbVaultRecord);
+  await idbPut('vaults', { id: BACKUP + now, ownerUserId: backupOwner(), data, version: 1, updatedAt: now, updatedBy: reason } satisfies IdbVaultRecord);
   const old = (await listBackups()).slice(MAX_BACKUPS);
   if (old.length) {
     const db = await openAccountIdb();
@@ -212,7 +208,7 @@ async function backupLocal(reason: string): Promise<void> {
 
 /** Gabungkan kembali sebuah cadangan ke data sekarang. Tidak menghapus apa pun. */
 export function restoreBackup(b: LocalBackup) {
-  useStore.getState().importData(mergeVault(null, b.data, extractStoreSnapshot()) as never);
+  useStore.getState().restore(mergeVault(null, b.data, extractStoreSnapshot()) as never);
 }
 
 function toHex(buf: ArrayBuffer | Uint8Array): string {
@@ -326,7 +322,7 @@ export const useAuthSync = create<AuthSyncState>()(
           const snapshot = extractStoreSnapshot();
           let res: Response;
           try {
-            res = await apiFetch('/api/sync', { method: 'PUT', body: JSON.stringify({ data: snapshot, baseVersion: vaultVersion }) });
+            res = await apiFetch('/api/sync', { method: 'PUT', body: JSON.stringify({ data: snapshot, vaultId:user.sharedVaultId, baseVersion: vaultVersion }) });
           } catch {
             set({ status: 'offline', dirty: true });
             return;
@@ -365,7 +361,9 @@ export const useAuthSync = create<AuthSyncState>()(
       const matchDeviceAccount = async (email: string, password: string) => {
         const acc = await idbGet<IdbAccountRecord>('accounts', email).catch(() => null);
         if (!acc || (await hashPwBrowser(password, acc.salt)) !== acc.passwordHash) return null;
-        return { acc, vault: await idbGet<IdbVaultRecord>('vaults', acc.user.sharedVaultId) };
+        const vault=await idbGet<IdbVaultRecord>('vaults',acc.user.sharedVaultId);
+        if(vault && acc.user.isPartnerLinked) vault.data=partnerView(vault.data as Snapshot) as unknown as VaultData;
+        return {acc,vault};
       };
 
       return {
@@ -540,8 +538,8 @@ export const useAuthSync = create<AuthSyncState>()(
             const remote = payload.vault?.data ?? {};
             const local = withoutDemo(extractStoreSnapshot());
             const base = await loadBase(payload.user.sharedVaultId);
-            const resuming = get().user?.id === payload.user.id; // masuk ulang setelah sesi berakhir
-            const merge = resuming || (mergeLocal && countUserRecords(local) > 0);
+            const resuming = get().user?.id === payload.user.id && get().user?.sharedVaultId===payload.user.sharedVaultId; // masuk ulang setelah sesi berakhir
+            const merge = resuming || (!get().user && !payload.user.isPartnerLinked && mergeLocal && countUserRecords(local) > 0);
             await backupLocal('Sebelum masuk akun');
             applyStoreSnapshot(
               merge
@@ -577,7 +575,7 @@ export const useAuthSync = create<AuthSyncState>()(
           }
           const vault = await idbGet<IdbVaultRecord>('vaults', acc.user.sharedVaultId);
           await backupLocal('Sebelum masuk akun');
-          applyStoreSnapshot(vault?.data ?? {});
+          applyStoreSnapshot(acc.user.isPartnerLinked ? partnerView((vault?.data??{}) as Snapshot) : vault?.data??{});
           const now = new Date().toISOString();
           set({
             token: 'idb_' + randomHex(16),
@@ -649,8 +647,8 @@ export const useAuthSync = create<AuthSyncState>()(
           const now = new Date().toISOString();
           await idbPut('vaults', {
             id: user.sharedVaultId,
-            ownerUserId: user.id,
-            data: snapshot,
+            ownerUserId: user.sharedVaultId,
+            data: user.isPartnerLinked ? partnerWrite((existing?.data??{}) as Snapshot,snapshot as Snapshot) as VaultData : snapshot,
             version: nextVer,
             updatedAt: now,
             updatedBy: user.name,
@@ -678,6 +676,7 @@ export const useAuthSync = create<AuthSyncState>()(
                 set({ status: 'error', sessionExpired: res.status === 401, error: payload.error ?? 'Gagal mengambil data dari cloud.' });
                 return;
               }
+              if (get().token !== token || payload.vault?.id !== user.sharedVaultId) return;
               if (payload.vault) {
                 // Perubahan lokal yang belum terkirim digabung, bukan ditimpa.
                 const wasDirty = get().dirty;
@@ -707,7 +706,7 @@ export const useAuthSync = create<AuthSyncState>()(
 
           const vault = await idbGet<IdbVaultRecord>('vaults', user.sharedVaultId);
           if (vault) {
-            applyStoreSnapshot(vault.data);
+            applyStoreSnapshot(user.isPartnerLinked ? partnerView(vault.data as Snapshot) : vault.data);
             set({
               status: 'synced',
               vaultVersion: vault.version,
@@ -841,6 +840,7 @@ export const useAuthSync = create<AuthSyncState>()(
           const all = await idbAllAccounts();
           const partner = all.find((a) => a.user.partnerCode === cleanCode);
           if (!partner) throw new Error('Kode Pasangan tidak ditemukan.');
+          if (partner.user.isPartnerLinked) throw new Error('Gunakan kode pemilik ruang.');
           if (partner.user.id === user.id) throw new Error('Tidak dapat menghubungkan ke kode akun sendiri.');
 
           const meRec = await idbGet<IdbAccountRecord>('accounts', user.email);
@@ -851,7 +851,7 @@ export const useAuthSync = create<AuthSyncState>()(
           };
           if (meRec) await idbPut('accounts', { ...meRec, user: updatedUser });
           const vault = await idbGet<IdbVaultRecord>('vaults', partner.user.sharedVaultId);
-          if (vault) applyStoreSnapshot(vault.data);
+          applyStoreSnapshot(partnerView((vault?.data??{}) as Snapshot));
           set({
             user: updatedUser,
             vaultVersion: vault?.version ?? 1,
@@ -888,7 +888,7 @@ export const useAuthSync = create<AuthSyncState>()(
           const updatedUser: AccountUser = { ...user, sharedVaultId: user.id, isPartnerLinked: false };
           if (meRec) await idbPut('accounts', { ...meRec, user: updatedUser });
           const vault = await idbGet<IdbVaultRecord>('vaults', user.id);
-          if (vault) applyStoreSnapshot(vault.data);
+          applyStoreSnapshot(vault?.data??{});
           set({ user: updatedUser, vaultVersion: vault?.version ?? 1, status: 'synced', dirty: false });
         },
       };

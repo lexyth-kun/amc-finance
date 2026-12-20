@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useStore } from '../lib/store';
-import { listBackups, restoreBackup, useAuthSync, type LocalBackup } from '../lib/sync';
+import { extractStoreSnapshot, listBackups, restoreBackup, useAuthSync, type LocalBackup } from '../lib/sync';
 import { countUserRecords } from '../lib/vaultMerge';
 import { CURRENCIES, formatMoney, todayKey, useMoney } from '../lib/format';
 import { ALL_ROUTES } from '../lib/nav';
@@ -166,17 +166,7 @@ export default function SettingsPage() {
     const payload = {
       exportedAt: new Date().toISOString(),
       app: 'AMC Financial Tracker',
-      cards,
-      transactions,
-      categories,
-      bills,
-      assets,
-      goals,
-      mortgages,
-      installments,
-      loans,
-      budgets: state.budgets,
-      settings,
+      ...extractStoreSnapshot(),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -238,7 +228,10 @@ export default function SettingsPage() {
     try {
       if (file.name.endsWith('.json')) {
         const parsed = JSON.parse(text);
-        state.importData(parsed);
+        if (parsed.spaces) {
+          if ((parsed.space?.id==='shared') !== !!auth.user?.isPartnerLinked) throw new Error('Backup berbeda ruang.');
+          state.restore({...parsed,sharedPersonal:state.sharedPersonal});
+        } else state.importData(parsed);
         setImportMsg('Backup JSON berhasil dipulihkan.');
       } else {
         const lines = text.trim().split(/\r?\n/).slice(1);
@@ -789,7 +782,7 @@ export default function SettingsPage() {
               <div>
                 <h2 className="text-xl font-bold">Sinkronisasi Bersama Pasangan</h2>
                 <p className="mt-1 text-sm text-muted">
-                  Hubungkan akun pasangan Anda menggunakan Kode Pasangan agar kartu rumah tangga, tagihan, anggaran, dan kekayaan bersih tersinkronisasi ke satu database bersama.
+                  Kode pasangan baru membuka ruang Bersama. Ruang pribadi tetap terpisah. Tautan lama tetap memakai Personal bersama.
                 </p>
               </div>
 

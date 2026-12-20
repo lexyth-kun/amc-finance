@@ -187,7 +187,7 @@ const publicEvent = (e: EventRow) => ({
 /** Ringkasan ringan untuk lonceng di bilah atas & deteksi transaksi baru. */
 export async function autoNotifMeta(db: D1Database, owner: Owner) {
   const [ops, review] = await Promise.all([
-    db.prepare('SELECT MAX(seq) AS seq FROM auto_transaction_ops WHERE vault_id = ?').bind(owner.vaultId).first<{ seq: number | null }>(),
+    db.prepare('SELECT MAX(seq) AS seq FROM auto_transaction_ops WHERE vault_id = ? AND COALESCE(actor_id,vault_id) = ?').bind(owner.vaultId,owner.userId).first<{ seq: number | null }>(),
     db.prepare("SELECT COUNT(*) AS n FROM notification_ingest_events WHERE user_id = ? AND status = 'needs_review'").bind(owner.userId).first<{ n: number }>(),
   ]);
   return { feedSeq: ops?.seq ?? 0, reviewCount: review?.n ?? 0 };
@@ -223,8 +223,8 @@ export async function handleNotifications(request: Request, db: D1Database, path
   if (area === 'feed' && method === 'GET') {
     const after = Math.max(0, Number(url.searchParams.get('after')) || 0);
     const { results } = await db
-      .prepare('SELECT seq, op, transaction_id, payload_json FROM auto_transaction_ops WHERE vault_id = ? AND seq > ? ORDER BY seq LIMIT 500')
-      .bind(owner.vaultId, after)
+      .prepare('SELECT seq, op, transaction_id, payload_json FROM auto_transaction_ops WHERE vault_id = ? AND COALESCE(actor_id,vault_id) = ? AND seq > ? ORDER BY seq LIMIT 500')
+      .bind(owner.vaultId, owner.userId, after)
       .all<{ seq: number; op: string; transaction_id: string; payload_json: string }>();
     return json({
       ops: results.map((r) => ({ seq: r.seq, op: r.op, txId: r.transaction_id, payload: JSON.parse(r.payload_json) as unknown })),
