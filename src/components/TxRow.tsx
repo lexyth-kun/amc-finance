@@ -26,7 +26,7 @@ export function TxRow({ t, showDate, select }: { t: Transaction; showDate?: bool
   const source = txSource(t);
   const time = txTime(t);
   const when = showDate ? [t.date === todayKey() ? 'Hari ini' : dayLabel(t.date).replace(/^\w+, /, ''), time].filter(Boolean).join(' ') : time;
-  const title = t.note || cat?.name || 'Transaksi';
+  const title = (t.test?'Uji · ':'')+(t.note || cat?.name || 'Transaksi');
   const extraTags = t.tags.filter((x) => !['auto', 'chat', 'struk', 'transfer', 'impor-csv'].includes(x));
 
   return (

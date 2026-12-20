@@ -1,3 +1,4 @@
+import {partnerView,partnerWrite,type Snapshot} from './src/lib/sharing.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -233,7 +234,7 @@ function amcLocalAccountDbPlugin(): Plugin {
             version: vault.version,
             updatedAt: vault.updated_at,
             updatedBy: vault.updated_by,
-            data: JSON.parse(vault.data_json),
+            data: vault.id===user.id ? JSON.parse(vault.data_json) : partnerView(JSON.parse(vault.data_json)),
           },
         })
       }
@@ -278,7 +279,7 @@ function amcLocalAccountDbPlugin(): Plugin {
                 version: vault.version,
                 updatedAt: vault.updated_at,
                 updatedBy: vault.updated_by,
-                data: JSON.parse(vault.data_json),
+                data: vault.id===user.id ? JSON.parse(vault.data_json) : partnerView(JSON.parse(vault.data_json)),
               }
             : { id: user.shared_vault_id, version: 0, updatedAt: new Date().toISOString(), updatedBy: user.name, data: {} },
         })
@@ -302,7 +303,12 @@ function amcLocalAccountDbPlugin(): Plugin {
           }
           db.vaults.push(vault)
         } else {
-          vault.data_json = JSON.stringify(body.data)
+          const before=JSON.parse(vault.data_json) as Snapshot
+          const incoming=body.data as Snapshot
+          const linked=user.id!==vault.id
+          if ((body.vaultId && body.vaultId!==vault.id)||linked!==(incoming.space?.id==='shared'))return sendJson(res,{error:'Ruang berubah. Masuk kembali.'},426)
+          if (body.baseVersion!==vault.version) return sendJson(res,{vault:{id:vault.id,version:vault.version,data:linked?partnerView(before):before}},409)
+          vault.data_json = JSON.stringify(linked?partnerWrite(before,incoming):{...incoming,sharedPersonal:before.sharedPersonal,partnerCursor:before.partnerCursor})
           vault.version += 1
           vault.updated_at = now
           vault.updated_by = user.name
@@ -349,6 +355,15 @@ function amcLocalAccountDbPlugin(): Plugin {
         const partner = db.users.find((u) => u.partner_code === code)
         if (!partner) return sendJson(res, { error: 'Kode Pasangan tidak ditemukan.' }, 404)
         if (partner.id === user.id) return sendJson(res, { error: 'Tidak dapat menghubungkan ke kode akun sendiri.' }, 400)
+        if(partner.id!==partner.shared_vault_id)return sendJson(res,{error:'Gunakan kode pemilik ruang.'},400)
+        const current=db.vaults.find(v=>v.id===partner.id)
+        if(current){
+          const data=JSON.parse(current.data_json) as Snapshot
+          if(!data.spaces?.some(b=>b.id==='shared')){
+            current.data_json=JSON.stringify(partnerWrite(data,{}))
+            current.version++
+          }
+        }
         user.shared_vault_id = partner.shared_vault_id
         saveDb(db)
         const vault = db.vaults.find((v) => v.id === partner.shared_vault_id)
@@ -362,7 +377,7 @@ function amcLocalAccountDbPlugin(): Plugin {
                 version: vault.version,
                 updatedAt: vault.updated_at,
                 updatedBy: vault.updated_by,
-                data: JSON.parse(vault.data_json),
+                data: vault.id===user.id ? JSON.parse(vault.data_json) : partnerView(JSON.parse(vault.data_json)),
               }
             : null,
         })
@@ -381,7 +396,7 @@ function amcLocalAccountDbPlugin(): Plugin {
                 version: vault.version,
                 updatedAt: vault.updated_at,
                 updatedBy: vault.updated_by,
-                data: JSON.parse(vault.data_json),
+                data: vault.id===user.id ? JSON.parse(vault.data_json) : partnerView(JSON.parse(vault.data_json)),
               }
             : null,
         })

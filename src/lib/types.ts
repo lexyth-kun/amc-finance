@@ -35,6 +35,7 @@ export type TxSource = 'manual' | 'chat' | 'scan' | 'auto' | 'import';
 export type Repeat = 'never' | 'weekly' | 'monthly' | 'yearly';
 
 export interface Transaction {
+  test?: boolean;
   id: ID;
   type: TxType;
   amount: number;

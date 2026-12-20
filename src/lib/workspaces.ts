@@ -1,3 +1,4 @@
+import { categoriesFor } from './finance.ts';
 import type { Classification } from './notif/routing.ts';
 import type {
   Asset,
@@ -10,7 +11,7 @@ import type {
   MonthBudget,
   PersonLoan,
   Transaction,
-} from './types';
+} from './types.ts';
 
 export type Kind = 'personal' | 'business' | 'freelance' | 'shared';
 export interface Space {
@@ -69,7 +70,7 @@ export function blank(meta: Space, categories: Category[]): Book {
     ...meta,
     cards: [],
     transactions: [],
-    categories,
+    categories: categoriesFor(meta.kind, categories),
     bills: [],
     assets: [],
     goals: [],
@@ -110,5 +111,23 @@ export function unpack(data: Packed, categories: Category[], id = 'personal') {
   return project(
     [root, ...rest].map((b) => (b.id === 'shared' && !b.categories.length ? { ...b, categories } : b)),
     id,
+  );
+}
+
+export function moveEntry(s: WorkspaceState, id: string, destination: string, patch: Partial<Transaction>) {
+  const tx = s.transactions.find((t) => t.id === id);
+  const target = s.others.find((b) => b.id === destination && !b.archived);
+  if (!target || !tx || tx.transferId || target.transactions.some((t) => t.id === id)) return null;
+  if (patch.cardId && !target.cards.some((c) => c.id === patch.cardId)) return null;
+  const next = { ...tx, ...patch, id, cardId: patch.cardId ?? null, categoryId: patch.categoryId ?? '' };
+  return project(
+    books(s).map((b) =>
+      b.id === target.id
+        ? { ...b, transactions: [...b.transactions, next] }
+        : b.id === s.active.id
+          ? { ...b, transactions: b.transactions.filter((t) => t.id !== id) }
+          : b,
+    ),
+    s.active.id,
   );
 }

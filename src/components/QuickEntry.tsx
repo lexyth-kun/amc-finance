@@ -1,3 +1,4 @@
+import {books} from '../lib/workspaces';
 import { useMemo, useState } from 'react';
 import { ArrowDown, SlidersHorizontal, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
@@ -62,7 +63,11 @@ function WalletPicker({ label, value, onChange, cards, allowNone, exclude }: {
 /** Catat cepat: nominal → dompet → kategori → simpan. Juga dipakai untuk mengedit pindah saldo. */
 export function QuickEntry() {
   const { editId, preset, close, open, showUpgrade } = useUI();
-  const { transactions, cards, categories, add, remove } = useStore();
+  const state=useStore();
+  const { transactions, cards, categories, add, remove,others }=state;
+  const all=books(state);
+  const transferWallets=all.filter(b=>!b.archived||b.transactions.some(t=>t.transferId&&t.transferId===transactions.find(x=>x.id===editId)?.transferId)).flatMap(b=>b.cards.map(c=>({...c,name:b.name+' · '+(c.name||c.bank)})));
+  const [test,setTest]=useState(false);
   const toast = useToast((s) => s.push);
   const money = useMoney();
   const keyboardOpen = useViewport((s) => s.keyboardOpen);
@@ -70,9 +75,9 @@ export function QuickEntry() {
   const group = useMemo(() => {
     const id = transactions.find((t) => t.id === editId)?.transferId;
     if (!id) return null;
-    const rows = transactions.filter((t) => t.transferId === id);
+    const rows = [...transactions,...others.flatMap(b=>b.transactions)].filter((t) => t.transferId === id);
     return { id, out: rows.find((r) => r.transferRole === 'out'), in: rows.find((r) => r.transferRole === 'in'), fee: rows.find((r) => r.transferRole === 'fee') };
-  }, [editId, transactions]);
+  }, [editId, transactions,others]);
 
   // Dompet tunai & debit dulu, kartu kredit belakangan.
   const wallets = useMemo(() => [...cards].sort((a, b) => Number(isCreditLike(a)) - Number(isCreditLike(b))), [cards]);
@@ -99,20 +104,21 @@ export function QuickEntry() {
     for (const t of recent) rank.set(t.categoryId, (rank.get(t.categoryId) ?? 0) + 1);
     return categories.filter((c) => c.kind === tab).sort((a, b) => (rank.get(b.id) ?? 0) - (rank.get(a.id) ?? 0));
   }, [categories, transactions, tab]);
-  const chosenCat = categoryId || cats[0]?.id || '';
+  const chosenCat = categoryId || cats.find(c=>c.id===(tab==='income'?'other-inc':'other-exp')&&c.name==='Belum diklasifikasi')?.id || cats[0]?.id || '';
 
   const save = () => {
-    if (amount <= 0) return setError('Isi nominalnya dulu.');
+    if (!Number.isSafeInteger(amount)||amount <= 0) return setError('Isi nominalnya dulu.');
     if (tab === 'transfer') {
       if (!fromId || !toId) return setError('Pilih dompet asal dan tujuan.');
       if (fromId === toId) return setError('Dompet asal dan tujuan harus berbeda.');
+      if([fromId,toId].some(id=>transferWallets.filter(c=>c.id===id).length!==1))return setError('Periksa rekening asal dan tujuan.');
       saveTransfer({ fromId, toId, amount, fee, note, date }, group?.id);
       toast(group ? 'Pindah saldo diperbarui' : `Pindah saldo ${money(amount)} tersimpan`, { badge: 'OK', tone: 'success' });
       return close();
     }
     if (!canAdd('transactionsPerMonth')) return showUpgrade('transactionsPerMonth');
     add('transactions', {
-      type: tab, amount, note: note.trim(), cardId: walletId || null, date, categoryId: chosenCat, pending: false, repeat: 'never',
+      test,type: tab, amount, note: note.trim(), cardId: walletId || null, date, categoryId: chosenCat, pending: false, repeat: 'never',
       exclude: false, adminFee: 0, reimbursed: 0, tags: [], createdAt: new Date().toISOString(), source: 'manual',
     });
     try {
@@ -173,17 +179,17 @@ export function QuickEntry() {
 
       <div className="space-y-3.5">
         {tab === 'transfer' ? (
-          cards.length < 2 ? (
+          transferWallets.length < 2 ? (
             <div className="rounded-2xl bg-surface-2 p-4 text-sm">
               <p className="text-muted">Pindah saldo butuh minimal dua dompet, misalnya bank dan e-wallet.</p>
               <button type="button" onClick={() => open('card')} className="mt-2 font-semibold text-accent-strong">Tambah dompet</button>
             </div>
           ) : (
             <>
-              <WalletPicker label="Dari dompet" value={fromId} onChange={setFromId} cards={wallets} exclude={toId} />
+              <WalletPicker label="Dari dompet" value={fromId} onChange={setFromId} cards={transferWallets} exclude={toId} />
               {from && !isCreditLike(from) && <p className="num !mt-1 text-[12.5px] text-muted">Saldo {money(cardBalance(from, transactions))}</p>}
               <div className="!my-1 flex justify-center text-muted"><ArrowDown size={18} aria-hidden /></div>
-              <WalletPicker label="Ke dompet" value={toId} onChange={setToId} cards={wallets} exclude={fromId} />
+              <WalletPicker label="Ke dompet" value={toId} onChange={setToId} cards={transferWallets} exclude={fromId} />
               <fieldset>
                 <legend className="mb-1.5 text-[13px] font-semibold text-muted">Biaya admin</legend>
                 <div className="flex flex-wrap gap-2">
@@ -202,7 +208,7 @@ export function QuickEntry() {
             <WalletPicker label={tab === 'income' ? 'Masuk ke' : 'Bayar pakai'} value={walletId} onChange={setWalletId} cards={wallets} allowNone />
             <fieldset>
               <legend className="mb-1.5 text-[13px] font-semibold text-muted">Kategori</legend>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 {cats.map((c) => (
                   <button key={c.id} type="button" aria-pressed={chosenCat === c.id} onClick={() => setCategoryId(c.id)}
                     className={clsx('flex min-w-0 flex-col items-center gap-0.5 rounded-xl border px-1 py-2', chosenCat === c.id ? 'border-accent bg-accent-soft' : 'border-transparent bg-surface-2')}>
@@ -215,6 +221,7 @@ export function QuickEntry() {
           </>
         )}
 
+        {tab!=='transfer'&&<label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={test} onChange={e=>setTest(e.target.checked)}/>Transaksi uji</label>}
         <div className="flex gap-2">
           <input className="field min-w-0 flex-1" aria-label="Catatan" placeholder="Catatan (opsional)" value={note} maxLength={120} onChange={(e) => setNote(e.target.value)} />
           <label className="relative flex shrink-0 items-center rounded-full bg-surface-2 px-4 text-sm font-semibold">
@@ -235,7 +242,7 @@ export function QuickEntry() {
               <Trash2 size={15} /> Hapus pindah saldo
             </button>
           ) : tab !== 'transfer' && (
-            <button type="button" onClick={() => open('tx', null, { type: tab, amount, note, cardId: walletId, categoryId: chosenCat, date })} className="flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-accent-strong">
+            <button type="button" onClick={() => open('tx', null, { test,type: tab, amount, note, cardId: walletId, categoryId: chosenCat, date })} className="flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-accent-strong">
               <SlidersHorizontal size={15} /> Opsi lengkap
             </button>
           )}

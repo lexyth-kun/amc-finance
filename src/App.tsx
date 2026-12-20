@@ -1,3 +1,4 @@
+import Finance from './pages/Finance';
 import {Workspaces} from './components/Workspaces';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useStore } from './lib/store';
@@ -18,6 +19,11 @@ function RootRedirect() {
   return <Navigate to={startPage} replace />;
 }
 
+function Dashboard(){
+ const kind=useStore(s=>s.active.kind);
+ return kind==='business'||kind==='freelance'?<Finance dashboard/>:<Overview/>;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -25,8 +31,8 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<RootRedirect />} />
           <Route path="/workspaces" element={<Workspaces />} />
-          <Route path="/reports" element={<StatisticsPage />} />
-          <Route path="/overview" element={<Overview />} />
+          <Route path="/reports" element={<Finance />} />
+          <Route path="/overview" element={<Dashboard />} />
 
           {/* Smart Capture: Scan Struk & Chat Catat */}
           <Route path="/scan" element={<SmartCapturePage />} />

@@ -239,7 +239,7 @@ export default function SettingsPage() {
         for (const line of lines) {
           const [dt, tp, amt, nt, cat] = line.split(',');
           const num = Number(amt);
-          if (!dt || !num) continue;
+          if (!dt || !Number.isSafeInteger(num)||num<=0) continue;
           add('transactions', {
             type: tp === 'income' ? 'income' : 'expense',
             amount: num,
@@ -925,7 +925,10 @@ export default function SettingsPage() {
                       <div className="flex items-center gap-3">
                         <span className="h-3 w-3 rounded-full" style={{ background: c.color }} />
                         <span className="text-lg">{c.icon}</span>
-                        <span className="font-medium">{c.name}</span>
+                        <button className="min-h-11 text-left font-medium" title="Ubah nama kategori" onClick={()=>{
+                          const name=window.prompt('Nama kategori',c.name)?.trim();
+                          if(name)state.update('categories',c.id,{name});
+                        }}>{c.name} ✎</button>
                       </div>
                       <button
                         onClick={() => remove('categories', c.id)}

@@ -1,3 +1,4 @@
+import {books,moveEntry} from '../lib/workspaces';
 import { useRef, useState, type ReactNode } from 'react';
 import { Lock, Plus, Trash2, Minus, ChevronUp, ChevronDown, ImagePlus, Globe, Search, X } from 'lucide-react';
 import clsx from 'clsx';
@@ -59,7 +60,12 @@ function LockedChip({ label, feature }: { label: string; feature: string }) {
 
 function TransactionForm() {
   const { editId, preset, close, showUpgrade } = useUI();
-  const { transactions, cards, categories, add, update, remove } = useStore();
+  const state=useStore();
+  const {transactions,add,update,remove}=state;
+  const spaces=books(state).filter(b=>!b.archived);
+  const [destination,setDestination]=useState(state.active.id);
+  const {cards,categories}=spaces.find(b=>b.id===destination)??state;
+  const [moveError,setMoveError]=useState('');
   const toast = useToast((s) => s.push);
   const premium = useIsPremium();
   const ex = transactions.find((t) => t.id === editId);
@@ -69,6 +75,7 @@ function TransactionForm() {
   const [cardId, setCardId] = useState<string>(ex?.cardId ?? (preset.cardId as string) ?? '');
   const [date, setDate] = useState(ex?.date ?? (preset.date as string) ?? todayKey());
   const [categoryId, setCategoryId] = useState(ex?.categoryId ?? (preset.categoryId as string) ?? '');
+  const [test,setTest]=useState(ex?.test??Boolean(preset.test));
   const [pending, setPending] = useState(ex?.pending ?? false);
   const [repeat, setRepeat] = useState<Repeat>(ex?.repeat ?? 'never');
   const [exclude, setExclude] = useState(ex?.exclude ?? false);
@@ -81,15 +88,19 @@ function TransactionForm() {
   const cats = categories.filter((c) => c.kind === type);
 
   const save = () => {
-    if (!amount) return;
+    if (!Number.isSafeInteger(amount)||!amount||!Number.isSafeInteger(adminFee))return setMoveError("Periksa nominal dan biaya.");
     if (!ex && !canAdd('transactionsPerMonth')) return showUpgrade('transactionsPerMonth');
     const data = {
-      type, amount, note, cardId: cardId || null, date, categoryId: categoryId || cats[cats.length - 1]?.id || '',
+      test,type, amount, note, cardId: cardId || null, date, categoryId: categoryId || cats.find(c=>c.id===(type==='income'?'other-inc':'other-exp'))?.id || '',
       pending, repeat, exclude, adminFee: type === 'expense' ? adminFee : 0, reimbursed: type === 'expense' ? reimbursed : 0,
       tags: tags.split(',').map((t) => t.trim()).filter(Boolean), createdAt: ex?.createdAt ?? new Date().toISOString(),
     };
     if (ex) {
-      update('transactions', ex.id, data);
+      if(destination!==state.active.id){
+        const next=moveEntry(state,ex.id,destination,data);
+        if(!next)return setMoveError('Periksa ruang dan rekening tujuan.');
+        useStore.setState(next);
+      }else update('transactions', ex.id, data);
       toast('Transaksi diperbarui!', { badge: 'UPDATE!', tone: 'sky' });
     } else {
       add('transactions', { ...data, source: 'manual' });
@@ -103,6 +114,9 @@ function TransactionForm() {
       title={<Segmented value={type} onChange={(v) => { setType(v); setCategoryId(''); }} options={[{ value: 'expense', label: '↑ Pengeluaran' }, { value: 'income', label: '↓ Pemasukan' }]} />}>
       <AmountInput value={amount} onChange={setAmount} />
       <Stack>
+        {ex&&<label>Ruang transaksi<select className="field" value={destination} onChange={e=>{setDestination(e.target.value);setCardId('');setCategoryId('')}}>{spaces.map(b=><option key={b.id} value={b.id}>{b.icon} {b.name}</option>)}</select></label>}
+        {destination!==state.active.id&&<p className="text-sm text-muted">Pilih rekening dan kategori baru. Saldo rekening asal akan dikoreksi.</p>}
+        {moveError&&<p role="alert">{moveError}</p>}
         <input className="field text-center" placeholder={type === 'expense' ? 'Belanja mingguan' : 'Gaji bulanan'} value={note} onChange={(e) => setNote(e.target.value)} />
         <div className="grid grid-cols-2 gap-2">
           <Select value={cardId} onChange={setCardId} options={[{ value: '', label: 'Tunai / lainnya' }, ...cards.map((c) => ({ value: c.id, label: c.name || c.bank }))]} />
@@ -119,6 +133,7 @@ function TransactionForm() {
             ))}
           </div>
         </div>
+        <ToggleRow label="Transaksi uji" hint="Tetap mengubah kas, dikecualikan dari omzet." checked={test} onChange={setTest} />
         <ToggleRow label="Pending" hint="Tidak dihitung sampai ditandai sudah ditagih." checked={pending} onChange={setPending} />
         <Select label="Ulangi" value={repeat} onChange={setRepeat} options={[
           { value: 'never', label: 'Tidak pernah' }, { value: 'weekly', label: 'Mingguan' }, { value: 'monthly', label: 'Bulanan' }, { value: 'yearly', label: 'Tahunan' },

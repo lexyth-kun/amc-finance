@@ -1,9 +1,10 @@
+import {jakartaDate} from './finance';
 import { useStore } from './store';
 
 export const pad = (n: number) => String(n).padStart(2, '0');
 export const monthKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 export const dateKey = (d: Date) => `${monthKey(d)}-${pad(d.getDate())}`;
-export const todayKey = () => dateKey(new Date());
+export const todayKey = () => jakartaDate();
 
 export const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 export const DAYS_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];

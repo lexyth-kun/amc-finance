@@ -1,8 +1,9 @@
+import { cashBalance } from '../lib/finance';
 import { WorkspaceRules } from './WorkspaceRules';
 import { Link, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { books, info, type Kind, type Space } from '../lib/workspaces';
-import { useStore, uid, isCreditLike, cardBalance } from '../lib/store';
+import { useStore, uid } from '../lib/store';
 import { useMoney } from '../lib/format';
 
 export function WorkspaceBar() {
@@ -105,10 +106,16 @@ export function Workspaces() {
   const all = books(s);
   return (
     <section className="space-y-4">
-      <WorkspaceRules />
       <h1 className="text-xl font-bold">Ruang keuangan</h1>
       <p className="text-sm text-muted">
         Saldo tunai dan debit saat ini. Pilih ruang untuk mengubah nama, ikon, atau status arsip.
+      </p>
+      <p className="num text-xl font-bold">
+        Total{' '}
+        {money(
+          all.reduce((n, b) => n + cashBalance(b), 0),
+          { currency: 'IDR', symbol: true, decimals: false },
+        )}
       </p>
       <div className="divide-y divide-line">
         {all.map((b) => (
@@ -117,7 +124,7 @@ export function Workspaces() {
               {b.icon} {b.name} {b.archived ? '· Arsip' : ''}
               {(b.id === 'shared' || (b.id === 'personal' && s.sharedPersonal)) && ' · Dibagikan'}
               <span className="num block pl-5 text-accent-strong">
-                {money(b.cards.filter((c) => !isCreditLike(c)).reduce((n, c) => n + cardBalance(c, b.transactions), 0))}
+                {money(cashBalance(b), { currency: 'IDR', symbol: true, decimals: false })}
               </span>
             </summary>
             {b.id !== 'shared' && <Editor space={info(b)} canArchive={all.filter((x) => !x.archived).length > 1} />}
@@ -137,6 +144,7 @@ export function Workspaces() {
       ) : (
         <p>Mode pasangan. Lepas tautan untuk kembali ke ruang pribadi.</p>
       )}
+      <WorkspaceRules />
       <Link className="btn-ghost" to="/cards">
         Rekening dan dompet
       </Link>
