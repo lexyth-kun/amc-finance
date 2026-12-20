@@ -27,3 +27,10 @@ dist-ssr
 # Rahasia lokal Cloudflare
 .dev.vars
 .dev.vars.*
+
+# AMC private files
+.env*
+*firebase-adminsdk*.json
+*.db*
+sessions/
+Daftar-Modal-HPP*
